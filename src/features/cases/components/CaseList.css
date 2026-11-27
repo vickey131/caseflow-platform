@@ -7,8 +7,20 @@
   text-align: left;
 }
 
-.case-list__table {
+.case-list__scroll {
+  max-height: 600px;
+  overflow: auto;
   margin-block: 16px;
+}
+
+.case-list__table {
+  margin-block: 0;
+}
+
+.case-list__table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
 }
 
 @media (max-width: 600px) {

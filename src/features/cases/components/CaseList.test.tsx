@@ -71,6 +71,9 @@ function expectLatestRequestToHave(params: Record<string, string>) {
 }
 
 beforeEach(() => {
+  // jsdom has no layout; give the virtualised scroll container a size.
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
   fetchMock.mockResolvedValue(jsonResponse([caseDto]))
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -78,6 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
@@ -142,6 +146,22 @@ describe('CaseList', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
     expectLatestRequestToHave({ page_size: '50', page: '1' })
+  })
+
+  it('renders only a window of rows for a large list', async () => {
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      ...caseDto,
+      id: `case-${i + 1}`,
+      reference: `CF-${i + 1}`,
+    }))
+    fetchMock.mockResolvedValue(jsonResponse(items))
+
+    const { container } = renderCaseList()
+
+    expect(await screen.findByRole('link', { name: 'CF-1' })).toBeTruthy()
+    const rowCount = container.querySelectorAll('tbody tr[data-index]').length
+    expect(rowCount).toBeGreaterThan(0)
+    expect(rowCount).toBeLessThan(100)
   })
 
   it('shows an error when the cases request fails', async () => {

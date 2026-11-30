@@ -176,4 +176,16 @@ describe('CaseList', () => {
       'Failed to load cases (500)',
     )
   })
+
+  it('retries the request when Retry is clicked', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 })
+
+    renderCaseList()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('link', { name: 'CF-101' })).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })

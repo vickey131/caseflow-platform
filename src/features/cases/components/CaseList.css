@@ -23,6 +23,14 @@
   background: var(--bg);
 }
 
+.case-list__skeleton-row {
+  height: 24px;
+  margin-block: 8px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.12;
+}
+
 @media (max-width: 600px) {
   .case-filters {
     grid-template-columns: 1fr;

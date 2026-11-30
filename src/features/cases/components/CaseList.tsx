@@ -19,6 +19,7 @@ function CaseList() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const page = Number(searchParams.get('page') ?? 1)
   const pageSize = Number(searchParams.get('page_size') ?? 20)
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
@@ -86,7 +87,7 @@ function CaseList() {
 
     void loadCases()
     return () => controller.abort()
-  }, [searchParams])
+  }, [searchParams, retryCount])
 
   return (
     <div>
@@ -123,8 +124,22 @@ function CaseList() {
           onChange={(e) => updateParam('q', e.target.value)}
         />
       </div>
-      {loading && <p>Loading cases...</p>}
-      {error && <p role="alert">{error}</p>}
+      {loading && (
+        <div aria-busy="true">
+          <p>Loading cases...</p>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="case-list__skeleton-row" aria-hidden="true" />
+          ))}
+        </div>
+      )}
+      {error && (
+        <div>
+          <p role="alert">{error}</p>
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)}>
+            Retry
+          </button>
+        </div>
+      )}
       {!loading && !error && (
         <>
           <p>

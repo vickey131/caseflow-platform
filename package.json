@@ -12,6 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.28",
     "innovations-ui-kit": "git+https://github.com/vickey131/innovations-ui-kit.git#v1.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

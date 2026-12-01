@@ -9,11 +9,15 @@ import type { CaseDto } from '../model/case.ts'
 import CaseList from './CaseList.tsx'
 
 vi.mock('innovations-ui-kit', () => ({
+  Badge: ({ tone, children }: { tone: string; children: string }) =>
+    createElement('span', { 'data-tone': tone }, children),
   TextField: ({
     label,
     ...props
   }: ComponentProps<'input'> & { label: string }) =>
     createElement('label', null, label, createElement('input', props)),
+  Checkbox: ({ label, ...props }: ComponentProps<'input'> & { label: string }) =>
+    createElement('label', null, label, createElement('input', { ...props, type: 'checkbox' })),
   Select: ({
     label,
     children,
@@ -40,6 +44,7 @@ const caseDto: CaseDto = {
   created_at: '2026-09-14T09:12:00Z',
   updated_at: '2026-09-15T10:30:00Z',
   due_at: null,
+  escalation: null,
 }
 
 const fetchMock = vi.fn()
@@ -71,6 +76,9 @@ function expectLatestRequestToHave(params: Record<string, string>) {
 }
 
 beforeEach(() => {
+  // jsdom has no layout; give the virtualised scroll container a size.
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
   fetchMock.mockResolvedValue(jsonResponse([caseDto]))
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -78,6 +86,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
@@ -95,9 +104,15 @@ describe('CaseList', () => {
 
     expect(await screen.findByRole('link', { name: 'CF-101' })).toBeTruthy()
     expect(screen.getByText('Unable to open dashboard')).toBeTruthy()
-    expect(screen.getByText('Northwind Health')).toBeTruthy()
+    expect(
+      screen.getByRole('cell', {
+        name: new Date('2026-09-15T10:30:00Z').toLocaleString(),
+      }),
+    ).toBeTruthy()
+    expect(screen.queryByText('Northwind Health')).toBeNull()
+    // The priority cell also holds an Overdue badge now (fixture: high + new + old).
+    expect(screen.getByRole('cell', { name: /^High/ }).querySelector('span')?.getAttribute('data-tone')).toBe('danger')
     expect(screen.getByRole('cell', { name: 'New' })).toBeTruthy()
-    expect(screen.getByRole('cell', { name: 'High' })).toBeTruthy()
   })
 
   it('updates the search query and resets to the first page', async () => {
@@ -144,6 +159,91 @@ describe('CaseList', () => {
     expectLatestRequestToHave({ page_size: '50', page: '1' })
   })
 
+  it('sets escalated=true in the URL params and resets to the first page', async () => {
+    renderCaseList('/cases?page=3')
+    fireEvent.click(screen.getByLabelText('Escalated only'))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    expectLatestRequestToHave({ escalated: 'true', page: '1' })
+  })
+
+  it('initialises the checkbox from the URL and removes the param when unticked', async () => {
+    renderCaseList('/cases?escalated=true&page=2')
+    const checkbox = screen.getByLabelText('Escalated only') as HTMLInputElement
+    expect(checkbox.checked).toBe(true)
+
+    fireEvent.click(checkbox)
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const [requestUrl] = fetchMock.mock.lastCall as [string]
+    expect(new URL(requestUrl, window.location.origin).searchParams.has('escalated')).toBe(false)
+  })
+
+  it('shows Escalated and Overdue badges', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse([
+        {
+          ...caseDto,
+          escalation: { reason: 'Customer is blocked', escalated_by: 'u-2', escalated_at: '2026-09-15T10:30:00Z' },
+        },
+        { ...caseDto, id: 'case-102', reference: 'CF-102', priority: 'low' },
+      ]),
+    )
+
+    renderCaseList()
+    await screen.findByRole('link', { name: 'CF-101' })
+
+    // Row 1: high + new + old + escalated -> both badges. Row 2: low -> neither.
+    expect(screen.getAllByText('Escalated')).toHaveLength(1)
+    expect(screen.getAllByText('Overdue')).toHaveLength(1)
+  })
+
+  it('cycles a column sort ascending, descending, then back to default via the URL', async () => {
+    renderCaseList('/cases?page=3')
+    const header = () => screen.getByRole('button', { name: /^Priority/ })
+    await screen.findByRole('link', { name: 'CF-101' })
+
+    fireEvent.click(header())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expectLatestRequestToHave({ sort: 'priority', page: '1' })
+
+    fireEvent.click(header())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    expectLatestRequestToHave({ sort: '-priority' })
+
+    fireEvent.click(header())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
+    const [requestUrl] = fetchMock.mock.lastCall as [string]
+    expect(new URL(requestUrl, window.location.origin).searchParams.has('sort')).toBe(false)
+  })
+
+  it('makes only Reference, Priority and Updated at sortable and reflects the sort', async () => {
+    renderCaseList('/cases?sort=-updated_at')
+    await screen.findByRole('link', { name: 'CF-101' })
+
+    expect(screen.getByRole('columnheader', { name: /Updated at/ }).getAttribute('aria-sort')).toBe('descending')
+    expect(screen.getByRole('columnheader', { name: /Reference/ }).getAttribute('aria-sort')).toBe('none')
+    expect(screen.getByRole('columnheader', { name: 'Title' }).querySelector('button')).toBeNull()
+    expect(screen.getByRole('columnheader', { name: 'Status' }).querySelector('button')).toBeNull()
+  })
+
+  it('renders only a window of rows for a large list', async () => {
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      ...caseDto,
+      id: `case-${i + 1}`,
+      reference: `CF-${i + 1}`,
+    }))
+    fetchMock.mockResolvedValue(jsonResponse(items))
+
+    const { container } = renderCaseList()
+
+    expect(await screen.findByRole('link', { name: 'CF-1' })).toBeTruthy()
+    const rowCount = container.querySelectorAll('tbody tr[data-index]').length
+    expect(rowCount).toBeGreaterThan(0)
+    expect(rowCount).toBeLessThan(100)
+  })
+
   it('shows an error when the cases request fails', async () => {
     fetchMock.mockResolvedValue({
       ok: false,
@@ -155,5 +255,17 @@ describe('CaseList', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Failed to load cases (500)',
     )
+  })
+
+  it('retries the request when Retry is clicked', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 })
+
+    renderCaseList()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('link', { name: 'CF-101' })).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

@@ -18,9 +18,31 @@ export const caseDtoSchema = z.object({
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
   due_at: z.iso.datetime().nullable(),
+  escalation: z
+    .object({
+      reason: z.string(),
+      escalated_by: z.string(),
+      escalated_at: z.iso.datetime(),
+    })
+    .nullable(),
 })
 
+// Shared by the UI and the mock API: escalate / de-escalate reason (10-500 chars after trim).
+export const escalationReasonSchema = z
+  .string('Reason is required')
+  .trim()
+  .min(10, 'Reason must be at least 10 characters')
+  .max(500, 'Reason must be at most 500 characters')
+
 export type CaseDto = z.infer<typeof caseDtoSchema>
+
+export const TRANSITIONS: Record<CaseDto['status'], CaseDto['status'][]> = {
+  new: ['in_progress'],
+  in_progress: ['waiting_on_customer', 'resolved'],
+  waiting_on_customer: ['in_progress', 'resolved'],
+  resolved: ['in_progress', 'closed'],
+  closed: ['in_progress'],
+}
 
 export type Case = {
   id: string
@@ -36,6 +58,22 @@ export type Case = {
   createdAt: Date
   updatedAt: Date
   dueAt: Date | null
+  escalation: { reason: string; escalatedBy: string; escalatedAt: Date } | null
+}
+
+const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000
+
+// Computed, never persisted: high/urgent cases still in `new` for more than 24h.
+// `createdAt` is the "entered new" time because no status can transition back into `new`.
+export function isOverdue(
+  item: Pick<Case, 'status' | 'priority' | 'createdAt'>,
+  now: Date = new Date(),
+): boolean {
+  return (
+    item.status === 'new' &&
+    (item.priority === 'high' || item.priority === 'urgent') &&
+    now.getTime() - item.createdAt.getTime() > OVERDUE_AFTER_MS
+  )
 }
 
 export function mapCaseDto(dto: unknown): Case {
@@ -55,5 +93,10 @@ export function mapCaseDto(dto: unknown): Case {
     createdAt: new Date(parsed.created_at),
     updatedAt: new Date(parsed.updated_at),
     dueAt: parsed.due_at === null ? null : new Date(parsed.due_at),
+    escalation: parsed.escalation && {
+      reason: parsed.escalation.reason,
+      escalatedBy: parsed.escalation.escalated_by,
+      escalatedAt: new Date(parsed.escalation.escalated_at),
+    },
   }
 }

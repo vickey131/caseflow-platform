@@ -7,12 +7,43 @@
   text-align: left;
 }
 
-.case-list__table {
+.case-list__scroll {
+  max-height: 600px;
+  overflow: auto;
   margin-block: 16px;
+}
+
+.case-list__table {
+  width: 100%;
+  margin: 0;
+}
+
+.case-list__table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+.case-list__skeleton-row {
+  height: 24px;
+  margin-block: 8px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.12;
 }
 
 @media (max-width: 600px) {
   .case-filters {
     grid-template-columns: 1fr;
   }
+}
+
+/* Sort control looks like plain header text; only the arrow is added. */
+.case-list__sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }

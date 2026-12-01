@@ -108,6 +108,35 @@ describe('CaseDetails', () => {
     expect(init.body).toBe(JSON.stringify({ status: 'in_progress' }))
   })
 
+  it('applies the status optimistically in onMutate', async () => {
+    renderDetails()
+    fireEvent.change(await screen.findByLabelText('Change status'), {
+      target: { value: 'in_progress' },
+    })
+    fetchMock.mockReturnValue(new Promise(() => undefined))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+
+    expect(screen.getByText('Status: In progress')).toBeTruthy()
+  })
+
+  it('restores the previous status when an optimistic PATCH fails', async () => {
+    renderDetails()
+    fireEvent.change(await screen.findByLabelText('Change status'), {
+      target: { value: 'in_progress' },
+    })
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { message: 'Status update rejected' } }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+
+    expect(await screen.findByText('Status update rejected')).toBeTruthy()
+    expect(await screen.findByText('Status: New')).toBeTruthy()
+  })
+
   it('hides status controls from a viewer', async () => {
     role = 'viewer'
 

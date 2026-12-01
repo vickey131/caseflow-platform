@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
@@ -50,11 +51,13 @@ const fetchMock = vi.fn()
 
 function renderDetails() {
   render(
-    <MemoryRouter initialEntries={['/cases/c-1']}>
-      <Routes>
-        <Route path="/cases/:id" element={<CaseDetails />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/cases/c-1']}>
+        <Routes>
+          <Route path="/cases/:id" element={<CaseDetails />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 

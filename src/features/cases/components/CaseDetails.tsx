@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { useOutletContext, useParams } from 'react-router'
 import { Badge, Button, Select, TextField } from 'innovations-ui-kit'
 import type { AppContext } from '../../../App.tsx'
@@ -69,31 +70,39 @@ function CaseDetails() {
     return () => controller.abort()
   }, [id])
 
-  // Optimistic: show the new status immediately, restore the previous one on any failure.
-  async function updateStatus() {
-    if (!item || !nextStatus) return
-    const prev = item
-    setSaving(true)
-    setUpdateError('')
-    setItem({ ...item, status: nextStatus as Case['status'] })
-    setNextStatus('')
-    try {
-      const response = await fetch(`/api/cases/${item.id}`, {
+  // Optimistic status update: onMutate shows the new status and snapshots the previous one,
+  // onError restores it for HTTP and network failures. isPending replaces the manual saving flag.
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      const response = await fetch(`/api/cases/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({ status }),
       })
       if (!response.ok) {
         const apiError = await readApiError(response)
         throw new Error(apiError?.message ?? `Failed to update status (${response.status})`)
       }
-      setItem(mapCaseDto(await response.json()))
-    } catch (caught) {
-      setItem((current) => current && { ...current, status: prev.status })
+      return mapCaseDto(await response.json())
+    },
+    onMutate: ({ status }) => {
+      const previousStatus = item?.status
+      setUpdateError('')
+      setNextStatus('')
+      setItem((current) => current && { ...current, status: status as Case['status'] })
+      return { previousStatus }
+    },
+    onError: (caught, _variables, context) => {
+      const previousStatus = context?.previousStatus
+      if (previousStatus) setItem((current) => current && { ...current, status: previousStatus })
       setUpdateError(caught instanceof Error ? caught.message : 'Failed to update status')
-    } finally {
-      setSaving(false)
-    }
+    },
+    onSuccess: (updated) => setItem(updated),
+  })
+
+  function updateStatus() {
+    if (!item || !nextStatus) return
+    statusMutation.mutate({ id: item.id, status: nextStatus })
   }
 
   function startEdit() {
@@ -254,7 +263,7 @@ function CaseDetails() {
               </option>
             ))}
           </Select>
-          <Button onClick={() => void updateStatus()} disabled={!nextStatus || saving}>
+          <Button onClick={updateStatus} disabled={!nextStatus || saving || statusMutation.isPending}>
             Update status
           </Button>
         </section>

@@ -5,6 +5,7 @@ import { can, canTransition, type Role } from './permissions'
 type Status = CaseDto['status']
 const statuses = Object.keys(TRANSITIONS) as Status[]
 const user = (role: Role) => ({ role })
+const ESCALATION = { reason: 'Customer is blocked', escalatedBy: 'u-2', escalatedAt: new Date('2026-09-16T08:00:00Z') }
 
 describe('can', () => {
   it('lets a viewer only view', () => {
@@ -64,6 +65,31 @@ describe('can', () => {
 
   it('denies status actions without a case', () => {
     expect(can(user('admin'), 'close')).toBe(false)
+  })
+
+  it('lets agents and admins escalate non-escalated, non-closed cases only', () => {
+    for (const role of ['agent', 'admin'] as const) {
+      for (const status of statuses) {
+        expect(can(user(role), 'escalate', { status, escalation: null })).toBe(status !== 'closed')
+        expect(can(user(role), 'escalate', { status, escalation: ESCALATION })).toBe(false)
+      }
+    }
+  })
+
+  it('lets only an admin de-escalate an escalated case, including closed ones', () => {
+    for (const status of statuses) {
+      expect(can(user('admin'), 'deescalate', { status, escalation: ESCALATION })).toBe(true)
+      expect(can(user('admin'), 'deescalate', { status, escalation: null })).toBe(false)
+      expect(can(user('agent'), 'deescalate', { status, escalation: ESCALATION })).toBe(false)
+    }
+  })
+
+  it('gives a viewer no escalation actions', () => {
+    for (const action of ['escalate', 'deescalate'] as const) {
+      for (const escalation of [ESCALATION, null]) {
+        expect(can(user('viewer'), action, { status: 'new', escalation })).toBe(false)
+      }
+    }
   })
 })
 

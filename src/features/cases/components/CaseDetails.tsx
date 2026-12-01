@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext, useParams } from 'react-router'
-import { Badge, Button, Select } from 'innovations-ui-kit'
+import { Badge, Button, Select, TextField } from 'innovations-ui-kit'
 import type { AppContext } from '../../../App.tsx'
-import { mapCaseDto, TRANSITIONS, type Case } from '../model/case.ts'
-import { canTransition } from '../model/permissions.ts'
+import { escalationReasonSchema, isOverdue, mapCaseDto, TRANSITIONS, type Case } from '../model/case.ts'
+import { can, canTransition, type Role } from '../model/permissions.ts'
 import './CaseDetails.css'
+
+// Mock-only identity: the seeded user for each simulated role (see the mock API's users).
+const MOCK_USER_ID: Record<Role, string> = { viewer: 'u-4', agent: 'u-2', admin: 'u-1' }
 
 const priorityTone = { low: 'success', medium: 'warning', high: 'danger', urgent: 'danger' } as const
 
@@ -22,6 +25,9 @@ function CaseDetails() {
   const [nextStatus, setNextStatus] = useState('')
   const [saving, setSaving] = useState(false)
   const [updateError, setUpdateError] = useState('')
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
+  const [escalationError, setEscalationError] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -67,6 +73,39 @@ function CaseDetails() {
     }
   }
 
+  // Escalation errors are parsed locally from the { error: { message, fields } } body.
+  async function submitEscalation(action: 'escalate' | 'deescalate') {
+    if (!item) return
+    const checked = escalationReasonSchema.safeParse(reason)
+    if (!checked.success) {
+      setReasonError(checked.error.issues[0].message)
+      return
+    }
+    setSaving(true)
+    setReasonError('')
+    setEscalationError('')
+    try {
+      const response = await fetch(`/api/cases/${item.id}/escalation`, {
+        method: action === 'escalate' ? 'POST' : 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-mock-role': role, 'x-mock-user': MOCK_USER_ID[role] },
+        body: JSON.stringify({ reason: checked.data }),
+      })
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => undefined)
+        const apiError = (body as { error?: { message?: string; fields?: { reason?: string } } } | undefined)?.error
+        if (apiError?.fields?.reason) setReasonError(apiError.fields.reason)
+        else setEscalationError(apiError?.message ?? `Failed to ${action} case (${response.status})`)
+        return
+      }
+      setItem(mapCaseDto(await response.json()))
+      setReason('')
+    } catch (caught) {
+      setEscalationError(caught instanceof Error ? caught.message : `Failed to ${action} case`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (loading) return <p aria-busy="true">Loading case...</p>
   if (error || !item) return <p role="alert">{error || 'Case not found'}</p>
 
@@ -80,6 +119,8 @@ function CaseDetails() {
         <div className="case-details__badges">
           <span>Status: {label(item.status)}</span>
           <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
+          {item.escalation && <Badge tone="danger">Escalated</Badge>}
+          {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
         </div>
       </header>
 
@@ -103,6 +144,29 @@ function CaseDetails() {
         </section>
       )}
       {updateError && <p role="alert">{updateError}</p>}
+
+      {(can({ role }, 'escalate', item) || can({ role }, 'deescalate', item)) && (
+        <section className="case-details__actions" aria-label="Escalation">
+          <TextField
+            label="Escalation reason"
+            hint="10-500 characters"
+            value={reason}
+            error={reasonError || undefined}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          {can({ role }, 'escalate', item) && (
+            <Button onClick={() => void submitEscalation('escalate')} disabled={saving}>
+              Escalate
+            </Button>
+          )}
+          {can({ role }, 'deescalate', item) && (
+            <Button onClick={() => void submitEscalation('deescalate')} disabled={saving}>
+              De-escalate
+            </Button>
+          )}
+        </section>
+      )}
+      {escalationError && <p role="alert">{escalationError}</p>}
 
       <div className="case-details__grid">
         <section>

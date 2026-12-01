@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Badge, Select, TextField } from 'innovations-ui-kit'
-import { caseDtoSchema, mapCaseDto, type Case } from '../model/case.ts'
+import { Badge, Checkbox, Select, TextField } from 'innovations-ui-kit'
+import { caseDtoSchema, isOverdue, mapCaseDto, type Case } from '../model/case.ts'
 import './CaseList.css'
 
 const statusOptions = caseDtoSchema.shape.status.options
@@ -48,6 +48,26 @@ function CaseList() {
     }
     if (key !== 'page') next.set('page', '1')
     setSearchParams(next, { replace: true })
+  }
+
+  // Sorting lives in the `sort` URL param ("field" asc, "-field" desc), which the API already supports.
+  // Cycle per column: none -> ascending -> descending -> back to the default order.
+  const currentSort = searchParams.get('sort') ?? ''
+  function nextSort(field: string) {
+    if (currentSort === field) return `-${field}`
+    if (currentSort === `-${field}`) return ''
+    return field
+  }
+  function sortHeader(field: string, title: string) {
+    const direction = currentSort === field ? 'ascending' : currentSort === `-${field}` ? 'descending' : 'none'
+    return (
+      <th aria-sort={direction}>
+        <button type="button" className="case-list__sort" onClick={() => updateParam('sort', nextSort(field))}>
+          {title}
+          {direction === 'ascending' ? ' ↑' : direction === 'descending' ? ' ↓' : ' ⇅'}
+        </button>
+      </th>
+    )
   }
 
   useEffect(() => {
@@ -124,6 +144,11 @@ function CaseList() {
           value={searchParams.get('q') ?? ''}
           onChange={(e) => updateParam('q', e.target.value)}
         />
+        <Checkbox
+          label="Escalated only"
+          checked={searchParams.get('escalated') === 'true'}
+          onChange={(e) => updateParam('escalated', e.target.checked ? 'true' : '')}
+        />
       </div>
       {loading && (
         <div aria-busy="true">
@@ -155,11 +180,11 @@ function CaseList() {
               <table className="case-list__table">
                 <thead>
                   <tr>
-                    <th>Reference</th>
+                    {sortHeader('reference', 'Reference')}
                     <th>Title</th>
                     <th>Status</th>
-                    <th>Priority</th>
-                    <th>Updated at</th>
+                    {sortHeader('priority', 'Priority')}
+                    {sortHeader('updated_at', 'Updated at')}
                   </tr>
                 </thead>
                 <tbody>
@@ -175,11 +200,13 @@ function CaseList() {
                         <td>{label(item.status)}</td>
                         <td>
                           <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
+                          {item.escalation && <Badge tone="danger">Escalated</Badge>}
+                          {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
                         </td>
                         <td>
                           {item.updatedAt > item.createdAt
-                            ? `Updated ${item.updatedAt.toLocaleString()}`
-                            : `Created ${item.createdAt.toLocaleString()}`}
+                            ? item.updatedAt.toLocaleString()
+                            : item.createdAt.toLocaleString()}
                         </td>
                       </tr>
                     )

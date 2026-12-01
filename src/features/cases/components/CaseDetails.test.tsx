@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,12 @@ vi.mock('innovations-ui-kit', () => ({
     createElement('button', props, children),
   Select: ({ label, children, ...props }: ComponentProps<'select'> & { label: string }) =>
     createElement('label', null, label, createElement('select', props, children)),
+  TextField: ({
+    label,
+    error,
+    ...props
+  }: ComponentProps<'input'> & { label: string; error?: string }) =>
+    createElement('label', null, label, createElement('input', props), error && createElement('span', null, error)),
 }))
 
 let role: Role = 'agent'
@@ -37,6 +43,7 @@ const caseDto: CaseDto = {
   created_at: '2026-09-14T09:12:00Z',
   updated_at: '2026-09-15T10:30:00Z',
   due_at: null,
+  escalation: null,
 }
 
 const fetchMock = vi.fn()
@@ -106,6 +113,96 @@ describe('CaseDetails', () => {
     await screen.findByRole('heading', { name: 'Unable to open dashboard' })
     expect(screen.queryByLabelText('Change status')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Update status' })).toBeNull()
+  })
+
+  describe('escalation', () => {
+    const reason = 'Customer is blocked by this'
+    const escalatedDto = {
+      ...caseDto,
+      escalation: { reason, escalated_by: 'u-2', escalated_at: '2026-09-16T08:00:00Z' },
+    }
+
+    it('lets an agent escalate with a valid reason and sends the role header', async () => {
+      renderDetails()
+      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      expect(screen.queryByRole('button', { name: 'De-escalate' })).toBeNull()
+      fetchMock.mockResolvedValue({ ok: true, json: async () => escalatedDto })
+      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+
+      expect(await screen.findByText('Escalated')).toBeTruthy()
+      const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]
+      expect(url).toBe('/api/cases/c-1/escalation')
+      expect(init.method).toBe('POST')
+      expect(init.headers).toMatchObject({ 'x-mock-role': 'agent', 'x-mock-user': 'u-2' })
+      expect(init.body).toBe(JSON.stringify({ reason }))
+      expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
+    })
+
+    it('rejects a short reason without calling the API', async () => {
+      renderDetails()
+      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: 'too short' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+
+      expect(await screen.findByText('Reason must be at least 10 characters')).toBeTruthy()
+      expect(fetchMock).toHaveBeenCalledTimes(1) // only the initial load
+    })
+
+    it('shows the server error message from the response body', async () => {
+      renderDetails()
+      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: { code: 'invalid_state', message: 'Case is already escalated' } }),
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+
+      expect((await screen.findByRole('alert')).textContent).toBe('Case is already escalated')
+    })
+
+    it('offers De-escalate only to an admin on an escalated case', async () => {
+      fetchMock.mockResolvedValue({ ok: true, json: async () => escalatedDto })
+
+      renderDetails()
+      await screen.findByRole('heading', { name: 'Unable to open dashboard' })
+      expect(screen.queryByLabelText('Escalation reason')).toBeNull() // agent: nothing to do
+      cleanup()
+
+      role = 'admin'
+      renderDetails()
+      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
+      fetchMock.mockResolvedValue({ ok: true, json: async () => caseDto })
+      fireEvent.click(screen.getByRole('button', { name: 'De-escalate' }))
+
+      await waitFor(() => expect(screen.queryByText('Escalated')).toBeNull())
+      const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]
+      expect(url).toBe('/api/cases/c-1/escalation')
+      expect(init.method).toBe('DELETE')
+      expect(init.headers).toMatchObject({ 'x-mock-role': 'admin', 'x-mock-user': 'u-1' })
+      expect(init.body).toBe(JSON.stringify({ reason }))
+    })
+
+    it('hides escalation actions from a viewer but still shows the badge', async () => {
+      role = 'viewer'
+      fetchMock.mockResolvedValue({ ok: true, json: async () => escalatedDto })
+
+      renderDetails()
+
+      expect(await screen.findByText('Escalated')).toBeTruthy()
+      expect(screen.queryByLabelText('Escalation reason')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'De-escalate' })).toBeNull()
+    })
+
+    it('does not offer escalation on a closed case', async () => {
+      fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...caseDto, status: 'closed' }) })
+
+      renderDetails()
+
+      await screen.findByRole('heading', { name: 'Unable to open dashboard' })
+      expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
+    })
   })
 
   it('offers close only to an admin on a resolved case', async () => {

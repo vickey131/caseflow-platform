@@ -37,3 +37,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Sort control looks like plain header text; only the arrow is added. */
+.case-list__sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}

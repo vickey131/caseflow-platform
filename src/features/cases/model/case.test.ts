@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caseDtoSchema, mapCaseDto, type CaseDto } from './case'
+import { caseDtoSchema, escalationReasonSchema, isOverdue, mapCaseDto, type CaseDto } from './case'
 
 const validDto: CaseDto = {
   id: 'c-0042',
@@ -15,6 +15,7 @@ const validDto: CaseDto = {
   created_at: '2026-09-14T09:12:00Z',
   updated_at: '2026-09-15T10:30:00Z',
   due_at: null,
+  escalation: null,
 }
 
 describe('caseDtoSchema', () => {
@@ -74,5 +75,70 @@ describe('mapCaseDto', () => {
 
   it('throws on an invalid DTO', () => {
     expect(() => mapCaseDto({ ...validDto, priority: 'asap' })).toThrow()
+  })
+
+  it('maps the escalation object (reason, who, when) and adds no overdue field', () => {
+    const result = mapCaseDto({
+      ...validDto,
+      escalation: { reason: 'Customer is blocked', escalated_by: 'u-2', escalated_at: '2026-09-16T08:00:00Z' },
+    })
+
+    expect(result.escalation).toEqual({
+      reason: 'Customer is blocked',
+      escalatedBy: 'u-2',
+      escalatedAt: new Date('2026-09-16T08:00:00Z'),
+    })
+    expect(result).not.toHaveProperty('overdue')
+    expect(result).not.toHaveProperty('escalated')
+  })
+
+  it('maps a missing escalation to null', () => {
+    expect(mapCaseDto(validDto).escalation).toBeNull()
+  })
+
+  it('rejects a DTO without the escalation key or with a malformed escalation', () => {
+    const withoutKey: Partial<CaseDto> = { ...validDto }
+    delete withoutKey.escalation
+    expect(caseDtoSchema.safeParse(withoutKey).success).toBe(false)
+    expect(caseDtoSchema.safeParse({ ...validDto, escalation: { reason: 'Only a reason here' } }).success).toBe(false)
+    expect(
+      caseDtoSchema.safeParse({
+        ...validDto,
+        escalation: { reason: 'Long enough reason', escalated_by: 'u-2', escalated_at: 'yesterday' },
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe('escalationReasonSchema', () => {
+  const ok = (value: unknown) => escalationReasonSchema.safeParse(value).success
+
+  it('enforces 10-500 characters after trimming', () => {
+    expect(ok('a'.repeat(9))).toBe(false)
+    expect(ok('a'.repeat(10))).toBe(true)
+    expect(ok('a'.repeat(500))).toBe(true)
+    expect(ok('a'.repeat(501))).toBe(false)
+    expect(ok(' '.repeat(20))).toBe(false)
+    expect(ok(undefined)).toBe(false)
+  })
+})
+
+describe('isOverdue', () => {
+  const now = new Date('2026-11-20T12:00:00.000Z')
+  const created = (msAgo: number) => new Date(now.getTime() - msAgo)
+  const HOUR = 3_600_000
+  const base = { status: 'new', priority: 'high' } as const
+
+  it('is false at exactly 24h and true at 24h + 1ms', () => {
+    expect(isOverdue({ ...base, createdAt: created(24 * HOUR) }, now)).toBe(false)
+    expect(isOverdue({ ...base, createdAt: created(24 * HOUR + 1) }, now)).toBe(true)
+  })
+
+  it('only applies to high/urgent cases in new', () => {
+    const createdAt = created(48 * HOUR)
+    expect(isOverdue({ status: 'new', priority: 'urgent', createdAt }, now)).toBe(true)
+    expect(isOverdue({ status: 'new', priority: 'medium', createdAt }, now)).toBe(false)
+    expect(isOverdue({ status: 'new', priority: 'low', createdAt }, now)).toBe(false)
+    expect(isOverdue({ status: 'in_progress', priority: 'high', createdAt }, now)).toBe(false)
   })
 })

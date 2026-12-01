@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { z } from 'zod'
-import { caseDtoSchema, TRANSITIONS, type CaseDto } from '../model/case'
+import { caseDtoSchema, escalationReasonSchema, TRANSITIONS, type CaseDto } from '../model/case'
 
 const SEED = 20260920
 const BASE_TIME = Date.parse('2026-11-20T12:00:00Z')
@@ -57,7 +57,7 @@ function buildSeed(): CaseDto[] {
     const updated = created + Math.floor(rand() * (BASE_TIME - created))
     const noun = pick(NOUNS)
     const tagCount = Math.floor(rand() * 3)
-    return {
+    const item = {
       id: `c-${String(n).padStart(4, '0')}`,
       reference: `CF-${1000 + n}`,
       title: `${pick(VERBS)} ${noun}`,
@@ -71,6 +71,14 @@ function buildSeed(): CaseDto[] {
       created_at: new Date(created).toISOString(),
       updated_at: new Date(updated).toISOString(),
       due_at: rand() < 0.4 ? new Date(created + Math.floor(rand() * 30 * DAY)).toISOString() : null,
+    }
+    // Derived from the index (not the RNG) so the rest of the seed data is unchanged.
+    const escalated = n % 25 === 0 && item.status !== 'closed'
+    return {
+      ...item,
+      escalation: escalated
+        ? { reason: 'Seeded escalation for demo purposes', escalated_by: 'u-2', escalated_at: item.updated_at }
+        : null,
     }
   })
 }
@@ -96,6 +104,16 @@ async function inject(request: Request) {
   if (fail in FAIL_CODES) return errorResponse(fail, ...FAIL_CODES[fail])
   return undefined
 }
+
+// Mock-only stand-in for authentication: identity comes from the client-asserted
+// x-mock-role and x-mock-user headers. The user must exist and hold that role.
+function identityOf(request: Request) {
+  const role = request.headers.get('x-mock-role')
+  const user = users.find((u) => u.id === request.headers.get('x-mock-user'))
+  return user && user.role === role ? { id: user.id, role: user.role } : undefined
+}
+
+const forbidden = (message: string) => errorResponse(403, 'forbidden', message)
 
 function validationError(error: z.ZodError) {
   const fields: Record<string, string> = {}
@@ -153,12 +171,14 @@ export const handlers = [
     const statuses = list('status')
     const priorities = list('priority')
     const q = params.get('q')?.trim().toLowerCase()
+    const escalatedOnly = params.get('escalated') === 'true'
     const dir = sort.startsWith('-') ? -1 : 1
     const sortKey = (c: CaseDto) => (field === 'priority' ? PRIORITY_RANK[c.priority] : c[field])
 
-    const matched = cases
+    const sorted = cases
       .filter((c) => !statuses || statuses.includes(c.status))
       .filter((c) => !priorities || priorities.includes(c.priority))
+      .filter((c) => !escalatedOnly || c.escalation !== null)
       .filter(
         (c) =>
           !q ||
@@ -171,6 +191,11 @@ export const handlers = [
         const y = sortKey(b)
         return (x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : 1) * dir
       })
+
+    // Default sort only: escalated first, keeping the sorted order inside each group (before paging).
+    const matched = params.has('sort')
+      ? sorted
+      : [...sorted.filter((c) => c.escalation), ...sorted.filter((c) => !c.escalation)]
 
     const start = (page - 1) * pageSize
     return HttpResponse.json({
@@ -212,6 +237,7 @@ export const handlers = [
       created_at: now,
       updated_at: now,
       due_at: parsed.data.due_at ?? null,
+      escalation: null,
     }
     cases.push(created)
     return HttpResponse.json(created, { status: 201 })
@@ -231,6 +257,56 @@ export const handlers = [
       return errorResponse(409, 'invalid_transition', `Cannot change status from ${current.status} to ${next}`)
     }
     const updated: CaseDto = { ...current, ...parsed.data, updated_at: new Date().toISOString() }
+    cases[index] = updated
+    return HttpResponse.json(updated)
+  }),
+
+  // Check order for both escalation endpoints: identity/role (403) -> case (404) -> body (400) -> state (409).
+  http.post('/api/cases/:id/escalation', async ({ request, params }) => {
+    const failed = await inject(request)
+    if (failed) return failed
+    const identity = identityOf(request)
+    if (!identity) return forbidden('Missing or invalid role or user')
+    if (identity.role === 'viewer') return forbidden('Viewers cannot escalate cases')
+    const index = cases.findIndex((c) => c.id === params.id)
+    if (index === -1) return errorResponse(404, 'not_found', 'Case not found')
+    const body = (await readJson(request)) as { reason?: unknown } | undefined
+    const reason = escalationReasonSchema.safeParse(body?.reason)
+    if (!reason.success) {
+      return errorResponse(400, 'validation_failed', 'Validation failed', { reason: reason.error.issues[0].message })
+    }
+
+    const current = cases[index]
+    if (current.status === 'closed') return errorResponse(409, 'invalid_state', 'Closed cases cannot be escalated')
+    if (current.escalation) return errorResponse(409, 'invalid_state', 'Case is already escalated')
+    const now = new Date().toISOString()
+    const updated: CaseDto = {
+      ...current,
+      escalation: { reason: reason.data, escalated_by: identity.id, escalated_at: now },
+      updated_at: now,
+    }
+    cases[index] = updated
+    return HttpResponse.json(updated)
+  }),
+
+  http.delete('/api/cases/:id/escalation', async ({ request, params }) => {
+    const failed = await inject(request)
+    if (failed) return failed
+    const identity = identityOf(request)
+    if (!identity) return forbidden('Missing or invalid role or user')
+    if (identity.role !== 'admin') return forbidden('Only admins can de-escalate cases')
+    const index = cases.findIndex((c) => c.id === params.id)
+    if (index === -1) return errorResponse(404, 'not_found', 'Case not found')
+    const body = (await readJson(request)) as { reason?: unknown } | undefined
+    const reason = escalationReasonSchema.safeParse(body?.reason)
+    if (!reason.success) {
+      return errorResponse(400, 'validation_failed', 'Validation failed', { reason: reason.error.issues[0].message })
+    }
+
+    const current = cases[index]
+    if (!current.escalation) return errorResponse(409, 'invalid_state', 'Case is not escalated')
+    // The de-escalation reason is validated only; it is not persisted.
+    const updated: CaseDto = { ...current, escalation: null, updated_at: new Date().toISOString() }
     cases[index] = updated
     return HttpResponse.json(updated)
   }),

@@ -2,7 +2,15 @@ import { TRANSITIONS, type Case } from './case.ts'
 
 export type Role = 'viewer' | 'agent' | 'admin'
 export type User = { role: Role }
-export type Action = 'view' | 'create' | 'edit' | 'change_status' | 'close' | 'reopen'
+export type Action =
+  | 'view'
+  | 'create'
+  | 'edit'
+  | 'change_status'
+  | 'close'
+  | 'reopen'
+  | 'escalate'
+  | 'deescalate'
 
 type Status = Case['status']
 
@@ -11,12 +19,18 @@ const isReopen = (from: Status, to: Status) =>
   (from === 'resolved' || from === 'closed') && to === 'in_progress'
 
 // UI visibility only; the backend remains the real authority.
-export function can(user: User, action: Action, caseItem?: Pick<Case, 'status'>): boolean {
+export function can(
+  user: User,
+  action: Action,
+  caseItem?: Pick<Case, 'status'> & Partial<Pick<Case, 'escalation'>>,
+): boolean {
   if (action === 'view') return true
   if (user.role === 'viewer') return false
   if (action === 'create' || action === 'edit') return true
 
   if (!caseItem) return false
+  if (action === 'escalate') return caseItem.status !== 'closed' && !caseItem.escalation
+  if (action === 'deescalate') return user.role === 'admin' && !!caseItem.escalation
   const next = TRANSITIONS[caseItem.status]
   const from = caseItem.status
 

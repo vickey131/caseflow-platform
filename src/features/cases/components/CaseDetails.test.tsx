@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
@@ -50,11 +51,13 @@ const fetchMock = vi.fn()
 
 function renderDetails() {
   render(
-    <MemoryRouter initialEntries={['/cases/c-1']}>
-      <Routes>
-        <Route path="/cases/:id" element={<CaseDetails />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/cases/c-1']}>
+        <Routes>
+          <Route path="/cases/:id" element={<CaseDetails />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -103,6 +106,35 @@ describe('CaseDetails', () => {
     expect(url).toBe('/api/cases/c-1')
     expect(init.method).toBe('PATCH')
     expect(init.body).toBe(JSON.stringify({ status: 'in_progress' }))
+  })
+
+  it('applies the status optimistically in onMutate', async () => {
+    renderDetails()
+    fireEvent.change(await screen.findByLabelText('Change status'), {
+      target: { value: 'in_progress' },
+    })
+    fetchMock.mockReturnValue(new Promise(() => undefined))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+
+    expect(screen.getByText('Status: In progress')).toBeTruthy()
+  })
+
+  it('restores the previous status when an optimistic PATCH fails', async () => {
+    renderDetails()
+    fireEvent.change(await screen.findByLabelText('Change status'), {
+      target: { value: 'in_progress' },
+    })
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { message: 'Status update rejected' } }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+
+    expect(await screen.findByText('Status update rejected')).toBeTruthy()
+    expect(await screen.findByText('Status: New')).toBeTruthy()
   })
 
   it('hides status controls from a viewer', async () => {

@@ -1,8 +1,6 @@
 import { delay, http, HttpResponse } from 'msw'
 import { z } from 'zod'
-import { caseDtoSchema, type CaseDto } from '../model/case'
-
-type Status = CaseDto['status']
+import { caseDtoSchema, TRANSITIONS, type CaseDto } from '../model/case'
 
 const SEED = 20260920
 const BASE_TIME = Date.parse('2026-11-20T12:00:00Z')
@@ -36,14 +34,6 @@ const CATEGORIES = ['bug', 'access', 'question', 'feature_request'] as const
 const TAGS = ['reports', 'login', 'billing', 'export', 'api', 'ui', 'performance', 'onboarding']
 const VERBS = ['Cannot export', 'Unable to access', 'Question about', 'Request for', 'Error when opening', 'Slow response in']
 const NOUNS = ['monthly report', 'billing portal', 'user permissions', 'dashboard', 'API key', 'data import', 'audit log']
-
-const TRANSITIONS: Record<Status, Status[]> = {
-  new: ['in_progress'],
-  in_progress: ['waiting_on_customer', 'resolved'],
-  waiting_on_customer: ['in_progress', 'resolved'],
-  resolved: ['in_progress', 'closed'],
-  closed: ['in_progress'],
-}
 
 const PRIORITY_RANK: Record<CaseDto['priority'], number> = { low: 0, medium: 1, high: 2, urgent: 3 }
 const SORT_FIELDS = ['created_at', 'updated_at', 'priority', 'reference'] as const

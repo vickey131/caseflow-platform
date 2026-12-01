@@ -1,0 +1,48 @@
+.case-details {
+  text-align: left;
+}
+
+.case-details__reference {
+  margin: 0;
+}
+
+.case-details__badges {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.case-details__actions {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.case-details__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-block: 16px;
+}
+
+.case-details h3 {
+  margin: 16px 0 8px;
+}
+
+.case-details dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.case-details dd {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .case-details__grid {
+    grid-template-columns: 1fr;
+  }
+}

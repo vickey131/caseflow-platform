@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Select, TextField } from 'innovations-ui-kit'
+import { Badge, Select, TextField } from 'innovations-ui-kit'
 import { caseDtoSchema, mapCaseDto, type Case } from '../model/case.ts'
 import './CaseList.css'
 
 const statusOptions = caseDtoSchema.shape.status.options
 const priorityOptions = caseDtoSchema.shape.priority.options
+const priorityTone = { low: 'success', medium: 'warning', high: 'danger', urgent: 'danger' } as const
 
 function label(value: string) {
   const text = value.replace(/_/g, ' ')
@@ -158,7 +159,7 @@ function CaseList() {
                     <th>Title</th>
                     <th>Status</th>
                     <th>Priority</th>
-                    <th>Customer</th>
+                    <th>Updated at</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -172,8 +173,14 @@ function CaseList() {
                         </td>
                         <td>{item.title}</td>
                         <td>{label(item.status)}</td>
-                        <td>{label(item.priority)}</td>
-                        <td>{item.customer.name}</td>
+                        <td>
+                          <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
+                        </td>
+                        <td>
+                          {item.updatedAt > item.createdAt
+                            ? `Updated ${item.updatedAt.toLocaleString()}`
+                            : `Created ${item.createdAt.toLocaleString()}`}
+                        </td>
                       </tr>
                     )
                   })}

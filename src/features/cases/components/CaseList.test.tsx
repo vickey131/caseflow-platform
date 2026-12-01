@@ -9,6 +9,8 @@ import type { CaseDto } from '../model/case.ts'
 import CaseList from './CaseList.tsx'
 
 vi.mock('innovations-ui-kit', () => ({
+  Badge: ({ tone, children }: { tone: string; children: string }) =>
+    createElement('span', { 'data-tone': tone }, children),
   TextField: ({
     label,
     ...props
@@ -99,7 +101,13 @@ describe('CaseList', () => {
 
     expect(await screen.findByRole('link', { name: 'CF-101' })).toBeTruthy()
     expect(screen.getByText('Unable to open dashboard')).toBeTruthy()
-    expect(screen.getByText('Northwind Health')).toBeTruthy()
+    expect(
+      screen.getByRole('cell', {
+        name: `Updated ${new Date('2026-09-15T10:30:00Z').toLocaleString()}`,
+      }),
+    ).toBeTruthy()
+    expect(screen.queryByText('Northwind Health')).toBeNull()
+    expect(screen.getByRole('cell', { name: 'High' }).querySelector('span')?.getAttribute('data-tone')).toBe('danger')
     expect(screen.getByRole('cell', { name: 'New' })).toBeTruthy()
     expect(screen.getByRole('cell', { name: 'High' })).toBeTruthy()
   })

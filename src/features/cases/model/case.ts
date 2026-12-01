@@ -22,6 +22,14 @@ export const caseDtoSchema = z.object({
 
 export type CaseDto = z.infer<typeof caseDtoSchema>
 
+export const TRANSITIONS: Record<CaseDto['status'], CaseDto['status'][]> = {
+  new: ['in_progress'],
+  in_progress: ['waiting_on_customer', 'resolved'],
+  waiting_on_customer: ['in_progress', 'resolved'],
+  resolved: ['in_progress', 'closed'],
+  closed: ['in_progress'],
+}
+
 export type Case = {
   id: string
   reference: string

@@ -16,6 +16,18 @@ function label(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+// Parses the mock API's { error: { message, fields } } body; undefined when there is none.
+async function readApiError(response: Response) {
+  try {
+    const body: unknown = await response.json()
+    return (body as { error?: { message?: string; fields?: Record<string, string> } }).error
+  } catch {
+    return undefined
+  }
+}
+
+type Draft = Pick<Case, 'title' | 'description' | 'priority' | 'category'>
+
 function CaseDetails() {
   const { id } = useParams()
   const { role } = useOutletContext<AppContext>()
@@ -28,6 +40,10 @@ function CaseDetails() {
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
   const [escalationError, setEscalationError] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<Draft>({ title: '', description: '', priority: 'medium', category: 'bug' })
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({})
+  const [editError, setEditError] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -53,21 +69,70 @@ function CaseDetails() {
     return () => controller.abort()
   }, [id])
 
+  // Optimistic: show the new status immediately, restore the previous one on any failure.
   async function updateStatus() {
     if (!item || !nextStatus) return
+    const prev = item
     setSaving(true)
     setUpdateError('')
+    setItem({ ...item, status: nextStatus as Case['status'] })
+    setNextStatus('')
     try {
       const response = await fetch(`/api/cases/${item.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus }),
       })
-      if (!response.ok) throw new Error(`Failed to update status (${response.status})`)
+      if (!response.ok) {
+        const apiError = await readApiError(response)
+        throw new Error(apiError?.message ?? `Failed to update status (${response.status})`)
+      }
       setItem(mapCaseDto(await response.json()))
-      setNextStatus('')
     } catch (caught) {
+      setItem((current) => current && { ...current, status: prev.status })
       setUpdateError(caught instanceof Error ? caught.message : 'Failed to update status')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function startEdit() {
+    if (!item) return
+    setDraft({ title: item.title, description: item.description, priority: item.priority, category: item.category })
+    setEditErrors({})
+    setEditError('')
+    setEditing(true)
+  }
+
+  // Not optimistic: the form stays open with the entered values until the API confirms.
+  async function saveEdit() {
+    if (!item) return
+    const changes = Object.fromEntries(
+      Object.entries(draft).filter(([key, value]) => value !== item[key as keyof typeof draft]),
+    )
+    if (Object.keys(changes).length === 0) {
+      setEditing(false)
+      return
+    }
+    setSaving(true)
+    setEditErrors({})
+    setEditError('')
+    try {
+      const response = await fetch(`/api/cases/${item.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(changes),
+      })
+      if (!response.ok) {
+        const apiError = await readApiError(response)
+        if (apiError?.fields) setEditErrors(apiError.fields)
+        setEditError(apiError?.message ?? `Failed to save case (${response.status})`)
+        return
+      }
+      setItem(mapCaseDto(await response.json()))
+      setEditing(false)
+    } catch (caught) {
+      setEditError(caught instanceof Error ? caught.message : 'Failed to save case')
     } finally {
       setSaving(false)
     }
@@ -123,6 +188,57 @@ function CaseDetails() {
           {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
         </div>
       </header>
+
+      {can({ role }, 'edit', item) &&
+        (editing ? (
+          <section className="case-details__actions" aria-label="Edit case">
+            <TextField
+              label="Title"
+              value={draft.title}
+              error={editErrors.title}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+            />
+            <TextField
+              label="Description"
+              value={draft.description}
+              error={editErrors.description}
+              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            />
+            <Select
+              label="Priority"
+              value={draft.priority}
+              onChange={(e) => setDraft({ ...draft, priority: e.target.value as Case['priority'] })}
+            >
+              {['low', 'medium', 'high', 'urgent'].map((value) => (
+                <option key={value} value={value}>
+                  {label(value)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label="Category"
+              value={draft.category}
+              onChange={(e) => setDraft({ ...draft, category: e.target.value as Case['category'] })}
+            >
+              {['bug', 'access', 'question', 'feature_request'].map((value) => (
+                <option key={value} value={value}>
+                  {label(value)}
+                </option>
+              ))}
+            </Select>
+            <Button onClick={() => void saveEdit()} disabled={saving}>
+              Save
+            </Button>
+            <Button onClick={() => setEditing(false)} disabled={saving}>
+              Cancel
+            </Button>
+          </section>
+        ) : (
+          <section className="case-details__actions" aria-label="Edit">
+            <Button onClick={startEdit}>Edit</Button>
+          </section>
+        ))}
+      {editError && <p role="alert">{editError}</p>}
 
       {allowed.length > 0 && (
         <section className="case-details__actions" aria-label="Update status">

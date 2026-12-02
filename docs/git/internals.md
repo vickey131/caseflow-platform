@@ -203,3 +203,35 @@ Pending inspection.
 The relationship between these objects is:
 
 **Commit → Tree → Blob**
+
+## Rebase
+
+### Interactive rebase
+
+Rewrote the eight commits in `feature/case-export` into exactly three conventional commits:
+
+1. `feat(export): add CSV export of cases`
+2. `test(export): cover CSV header and rows`
+3. `docs(export): document toCsv`
+
+Removed the temporary-file commit pair entirely.
+
+Verified the export tests using:
+
+```bash
+node src/export.test.js
+```
+
+The test completed successfully.
+
+### Force-with-lease experiment
+
+1. Pushed the rewritten branch using `git push --force-with-lease`. The initial push succeeded.
+2. Created a second clone of `remote.git`.
+3. Added and pushed a new commit (`c4f15f7`) from the second clone.
+4. In the original clone, amended the last documentation commit, creating `e5fb9bc`.
+5. Tried pushing again using `git push --force-with-lease`.
+
+**Result:** Git rejected the push with `(stale info)` because the remote branch had advanced, while the original clone's remote-tracking reference remained unchanged.
+
+This demonstrates that `--force-with-lease` prevents accidentally overwriting remote changes that the local repository has not fetched.

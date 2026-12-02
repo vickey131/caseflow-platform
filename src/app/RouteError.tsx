@@ -4,7 +4,7 @@ function RouteError() {
   return (
     <div>
       <h2>Something went wrong</h2>
-      <p role="alert">This page failed to load. Please try again.</p>
+      <p role="alert">Unable to load this page. Please try again.</p>
       <Link to="/cases">Back to cases</Link>
     </div>
   )

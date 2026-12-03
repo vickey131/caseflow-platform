@@ -11,6 +11,7 @@ import type { CaseDto } from '../model/case.ts'
 import CaseDetails from './CaseDetails.tsx'
 
 vi.mock('innovations-ui-kit', () => ({
+  Alert: ({ children }: { children: string }) => createElement('p', { role: 'alert' }, children),
   Badge: ({ children }: { children: string }) => createElement('span', null, children),
   Button: ({ children, ...props }: ComponentProps<'button'>) =>
     createElement('button', props, children),

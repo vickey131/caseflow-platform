@@ -61,6 +61,15 @@ export type Case = {
   escalation: { reason: string; escalatedBy: string; escalatedAt: Date } | null
 }
 
+// Badge tone per status: open work is a warning, finished work is success.
+export const statusTone = {
+  new: 'warning',
+  in_progress: 'warning',
+  waiting_on_customer: 'warning',
+  resolved: 'success',
+  closed: 'success',
+} as const satisfies Record<CaseDto['status'], 'success' | 'warning' | 'danger'>
+
 const OVERDUE_AFTER_MS = 24 * 60 * 60 * 1000
 
 // Computed, never persisted: high/urgent cases still in `new` for more than 24h.

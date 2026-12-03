@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
-import { Button, Select, TextField } from 'innovations-ui-kit'
+import { Alert, Button, Select, TextField } from 'innovations-ui-kit'
 import type { AppContext } from '../../../App.tsx'
 import { can } from '../model/permissions.ts'
 
@@ -26,7 +26,7 @@ function CaseCreate() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
 
-  if (!can({ role }, 'create')) return <p role="alert">You do not have permission to create cases.</p>
+  if (!can({ role }, 'create')) return <Alert tone="danger">You do not have permission to create cases.</Alert>
 
   async function submit() {
     if (submitting) return
@@ -47,7 +47,7 @@ function CaseCreate() {
         return
       }
       const created = (await response.json()) as { id: string }
-      void navigate(`/cases/${created.id}`)
+      navigate(`/cases/${created.id}`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Failed to create case')
     } finally {
@@ -90,10 +90,10 @@ function CaseCreate() {
         error={fieldErrors.customer_id}
         onChange={(e) => setValues({ ...values, customer_id: e.target.value })}
       />
-      <Button onClick={() => void submit()} disabled={submitting}>
+      <Button onClick={() => submit()} disabled={submitting}>
         Create case
       </Button>
-      {error && <p role="alert">{error}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
     </div>
   )
 }

@@ -183,7 +183,8 @@ export const handlers = [
         (c) =>
           !q ||
           c.reference.toLowerCase().includes(q) ||
-          c.title.toLowerCase().includes(q)
+          c.title.toLowerCase().includes(q) ||
+          c.customer.name.toLowerCase().includes(q),
       )
       .sort((a, b) => {
         const x = sortKey(a)

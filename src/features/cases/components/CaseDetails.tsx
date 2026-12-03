@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useOutletContext, useParams } from 'react-router'
-import { Badge, Button, Select, TextField } from 'innovations-ui-kit'
+import { Alert, Badge, Button, Select, TextField } from 'innovations-ui-kit'
 import type { AppContext } from '../../../App.tsx'
-import { escalationReasonSchema, isOverdue, mapCaseDto, TRANSITIONS, type Case } from '../model/case.ts'
+import { escalationReasonSchema, isOverdue, mapCaseDto, statusTone, TRANSITIONS, type Case } from '../model/case.ts'
 import { can, canTransition, type Role } from '../model/permissions.ts'
 import './CaseDetails.css'
 
@@ -66,7 +66,7 @@ function CaseDetails() {
       }
     }
 
-    void load()
+    load()
     return () => controller.abort()
   }, [id])
 
@@ -181,7 +181,7 @@ function CaseDetails() {
   }
 
   if (loading) return <p aria-busy="true">Loading case...</p>
-  if (error || !item) return <p role="alert">{error || 'Case not found'}</p>
+  if (error || !item) return <Alert tone="danger">{error || 'Case not found'}</Alert>
 
   const allowed = TRANSITIONS[item.status].filter((to) => canTransition({ role }, item.status, to))
 
@@ -191,7 +191,7 @@ function CaseDetails() {
         <p className="case-details__reference">{item.reference}</p>
         <h2>{item.title}</h2>
         <div className="case-details__badges">
-          <span>Status: {label(item.status)}</span>
+          <Badge tone={statusTone[item.status]}>Status: {label(item.status)}</Badge>
           <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
           {item.escalation && <Badge tone="danger">Escalated</Badge>}
           {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
@@ -235,7 +235,7 @@ function CaseDetails() {
                 </option>
               ))}
             </Select>
-            <Button onClick={() => void saveEdit()} disabled={saving}>
+            <Button onClick={() => saveEdit()} disabled={saving}>
               Save
             </Button>
             <Button onClick={() => setEditing(false)} disabled={saving}>
@@ -247,7 +247,7 @@ function CaseDetails() {
             <Button onClick={startEdit}>Edit</Button>
           </section>
         ))}
-      {editError && <p role="alert">{editError}</p>}
+      {editError && <Alert tone="danger">{editError}</Alert>}
 
       {allowed.length > 0 && (
         <section className="case-details__actions" aria-label="Update status">
@@ -268,7 +268,7 @@ function CaseDetails() {
           </Button>
         </section>
       )}
-      {updateError && <p role="alert">{updateError}</p>}
+      {updateError && <Alert tone="danger">{updateError}</Alert>}
 
       {(can({ role }, 'escalate', item) || can({ role }, 'deescalate', item)) && (
         <section className="case-details__actions" aria-label="Escalation">
@@ -280,18 +280,18 @@ function CaseDetails() {
             onChange={(e) => setReason(e.target.value)}
           />
           {can({ role }, 'escalate', item) && (
-            <Button onClick={() => void submitEscalation('escalate')} disabled={saving}>
+            <Button onClick={() => submitEscalation('escalate')} disabled={saving}>
               Escalate
             </Button>
           )}
           {can({ role }, 'deescalate', item) && (
-            <Button onClick={() => void submitEscalation('deescalate')} disabled={saving}>
+            <Button onClick={() => submitEscalation('deescalate')} disabled={saving}>
               De-escalate
             </Button>
           )}
         </section>
       )}
-      {escalationError && <p role="alert">{escalationError}</p>}
+      {escalationError && <Alert tone="danger">{escalationError}</Alert>}
 
       <div className="case-details__grid">
         <section>

@@ -2,13 +2,66 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import type { CaseDto } from '../model/case.ts'
+import type { Case, CaseDto } from '../model/case.ts'
 import CaseList from './CaseList.tsx'
 
 vi.mock('innovations-ui-kit', () => ({
+  Alert: ({ children }: { children: string }) => createElement('p', { role: 'alert' }, children),
+  Button: ({ children, ...props }: ComponentProps<'button'>) => createElement('button', props, children),
+  Pagination: ({
+    page,
+    pageCount,
+    disabled,
+    onPageChange,
+  }: {
+    page: number
+    pageCount: number
+    disabled?: boolean
+    onPageChange: (page: number) => void
+  }) =>
+    createElement(
+      'nav',
+      null,
+      createElement('button', { disabled: disabled || page <= 1, onClick: () => onPageChange(page - 1) }, 'Previous'),
+      createElement('span', null, `Page ${page} of ${pageCount}`),
+      createElement('button', { disabled: disabled || page >= pageCount, onClick: () => onPageChange(page + 1) }, 'Next'),
+    ),
+  Table: ({
+    columns,
+    rows,
+    getRowKey,
+    emptyMessage,
+  }: {
+    columns: { key: string; header: string; render?: (row: Case) => ReactNode }[]
+    rows: Case[]
+    getRowKey: (row: Case) => string
+    emptyMessage?: string
+  }) =>
+    rows.length === 0
+      ? createElement('p', null, emptyMessage)
+      : createElement(
+          'table',
+          null,
+          createElement(
+            'thead',
+            null,
+            createElement('tr', null, columns.map((c) => createElement('th', { key: c.key }, c.header))),
+          ),
+          createElement(
+            'tbody',
+            null,
+            rows.map((row) =>
+              createElement(
+                'tr',
+                { key: getRowKey(row) },
+                columns.map((c) => createElement('td', { key: c.key }, c.render ? c.render(row) : String(row[c.key as keyof Case]))),
+              ),
+            ),
+          ),
+        ),
   Badge: ({ tone, children }: { tone: string; children: string }) =>
     createElement('span', { 'data-tone': tone }, children),
   TextField: ({
@@ -76,9 +129,6 @@ function expectLatestRequestToHave(params: Record<string, string>) {
 }
 
 beforeEach(() => {
-  // jsdom has no layout; give the virtualised scroll container a size.
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
   fetchMock.mockResolvedValue(jsonResponse([caseDto]))
   vi.stubGlobal('fetch', fetchMock)
 })

@@ -13,17 +13,6 @@
   margin-block: 16px;
 }
 
-.case-list__table {
-  width: 100%;
-  margin: 0;
-}
-
-.case-list__table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--bg);
-}
-
 .case-list__skeleton-row {
   height: 24px;
   margin-block: 8px;
@@ -38,12 +27,14 @@
   }
 }
 
-/* Sort control looks like plain header text; only the arrow is added. */
-.case-list__sort {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
+.case-list__page-size {
+  width: 120px;
+}
+
+.case-list__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 16px;
 }

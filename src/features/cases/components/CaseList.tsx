@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useVirtualizer } from '@tanstack/react-virtual'
-import { Badge, Checkbox, Select, TextField } from 'innovations-ui-kit'
-import { caseDtoSchema, isOverdue, mapCaseDto, type Case } from '../model/case.ts'
+import {
+  Alert,
+  Badge,
+  Button,
+  Checkbox,
+  Pagination,
+  Select,
+  Table,
+  TextField,
+  type TableColumn,
+  type TableSort,
+} from 'innovations-ui-kit'
+import { caseDtoSchema, isOverdue, mapCaseDto, statusTone, type Case } from '../model/case.ts'
 import './CaseList.css'
 
 const statusOptions = caseDtoSchema.shape.status.options
@@ -24,20 +34,6 @@ function CaseList() {
   const page = Number(searchParams.get('page') ?? 1)
   const pageSize = Number(searchParams.get('page_size') ?? 20)
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const rowVirtualizer = useVirtualizer({
-    count: cases.length,
-    getScrollElement: () => scrollElement,
-    estimateSize: () => 41,
-    overscan: 8,
-    initialRect: { width: 800, height: 600 },
-  })
-  const virtualRows = rowVirtualizer.getVirtualItems()
-  const paddingTop = virtualRows.length > 0 ? virtualRows[0].start : 0
-  const paddingBottom =
-    virtualRows.length > 0
-      ? rowVirtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end
-      : 0
 
   function updateParam(key: string, value: string) {
     const next = new URLSearchParams(searchParams)
@@ -51,24 +47,55 @@ function CaseList() {
   }
 
   // Sorting lives in the `sort` URL param ("field" asc, "-field" desc), which the API already supports.
-  // Cycle per column: none -> ascending -> descending -> back to the default order.
+  // The API sorts the rows, so the ui-kit Table runs in controlled mode and only reports the user's choice.
+  const sortFields = { reference: 'reference', priority: 'priority', updatedAt: 'updated_at' } as const
+  type SortKey = keyof typeof sortFields
   const currentSort = searchParams.get('sort') ?? ''
-  function nextSort(field: string) {
-    if (currentSort === field) return `-${field}`
-    if (currentSort === `-${field}`) return ''
-    return field
+  const sortField = currentSort.replace(/^-/, '')
+  const sortKey = (Object.keys(sortFields) as SortKey[]).find((key) => sortFields[key] === sortField)
+  const tableSort: TableSort<Case> | null = sortKey
+    ? { key: sortKey, direction: currentSort.startsWith('-') ? 'descending' : 'ascending' }
+    : null
+
+  function handleSortChange(next: TableSort<Case>) {
+    const field = sortFields[next.key as SortKey]
+    if (!field) return
+    updateParam('sort', next.direction === 'descending' ? `-${field}` : field)
   }
-  function sortHeader(field: string, title: string) {
-    const direction = currentSort === field ? 'ascending' : currentSort === `-${field}` ? 'descending' : 'none'
-    return (
-      <th aria-sort={direction}>
-        <button type="button" className="case-list__sort" onClick={() => updateParam('sort', nextSort(field))}>
-          {title}
-          {direction === 'ascending' ? ' ↑' : direction === 'descending' ? ' ↓' : ' ⇅'}
-        </button>
-      </th>
-    )
-  }
+
+  const columns: TableColumn<Case>[] = [
+    {
+      key: 'reference',
+      header: 'Reference',
+      sortable: true,
+      render: (item) => <Link to={`/cases/${item.id}`}>{item.reference}</Link>,
+    },
+    { key: 'title', header: 'Title' },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (item) => <Badge tone={statusTone[item.status]}>{label(item.status)}</Badge>,
+    },
+    {
+      key: 'priority',
+      header: 'Priority',
+      sortable: true,
+      render: (item) => (
+        <>
+          <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
+          {item.escalation && <Badge tone="danger">Escalated</Badge>}
+          {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
+        </>
+      ),
+    },
+    {
+      key: 'updatedAt',
+      header: 'Updated at',
+      sortable: true,
+      render: (item) =>
+        (item.updatedAt > item.createdAt ? item.updatedAt : item.createdAt).toLocaleString(),
+    },
+  ]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -106,7 +133,7 @@ function CaseList() {
       }
     }
 
-    void loadCases()
+    loadCases()
     return () => controller.abort()
   }, [searchParams, retryCount])
 
@@ -160,10 +187,10 @@ function CaseList() {
       )}
       {error && (
         <div>
-          <p role="alert">{error}</p>
-          <button type="button" onClick={() => setRetryCount((count) => count + 1)}>
+          <Alert tone="danger">{error}</Alert>
+          <Button variant="primary" onClick={() => setRetryCount((count) => count + 1)}>
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {!loading && !error && (
@@ -173,80 +200,36 @@ function CaseList() {
               ? 'No cases found'
               : `Showing ${(page - 1) * pageSize + 1}-${Math.min(page * pageSize, total)} of ${total} cases`}
           </p>
-          {cases.length === 0 ? (
-            <p>No cases to display.</p>
-          ) : (
-            <div className="case-list__scroll" ref={setScrollElement}>
-              <table className="case-list__table">
-                <thead>
-                  <tr>
-                    {sortHeader('reference', 'Reference')}
-                    <th>Title</th>
-                    <th>Status</th>
-                    {sortHeader('priority', 'Priority')}
-                    {sortHeader('updated_at', 'Updated at')}
-                  </tr>
-                </thead>
-                <tbody>
-                  {paddingTop > 0 && <tr aria-hidden="true" style={{ height: paddingTop }} />}
-                  {virtualRows.map((row) => {
-                    const item = cases[row.index]
-                    return (
-                      <tr key={item.id} data-index={row.index}>
-                        <td>
-                          <Link to={`/cases/${item.id}`}>{item.reference}</Link>
-                        </td>
-                        <td>{item.title}</td>
-                        <td>{label(item.status)}</td>
-                        <td>
-                          <Badge tone={priorityTone[item.priority]}>{label(item.priority)}</Badge>
-                          {item.escalation && <Badge tone="danger">Escalated</Badge>}
-                          {isOverdue(item) && <Badge tone="warning">Overdue</Badge>}
-                        </td>
-                        <td>
-                          {item.updatedAt > item.createdAt
-                            ? item.updatedAt.toLocaleString()
-                            : item.createdAt.toLocaleString()}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  {paddingBottom > 0 && <tr aria-hidden="true" style={{ height: paddingBottom }} />}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <div aria-label="Case pagination">
-            <label>
-              Cases per page
-              <select
-                value={pageSize}
-                onChange={(event) => updateParam('page_size', event.target.value)}
-              >
-                {[20, 50, 100].map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={() => updateParam('page', String(page - 1))}
-              disabled={loading || page <= 1}
+          <div className="case-list__scroll">
+            <Table
+              caption="Cases"
+              columns={columns}
+              rows={cases}
+              getRowKey={(item) => item.id}
+              sort={tableSort}
+              onSortChange={handleSortChange}
+              emptyMessage="No cases to display."
+            />
+          </div>
+          <div aria-label="Case pagination" className="case-list__pagination">
+            <Select
+              label="Cases per page"
+              className="case-list__page-size"
+              value={String(pageSize)}
+              onChange={(event) => updateParam('page_size', event.target.value)}
             >
-              Previous
-            </button>
-            <span>
-              Page {page} of {pageCount}
-            </span>
-            <button
-              type="button"
-              onClick={() => updateParam('page', String(page + 1))}
-              disabled={loading || page >= pageCount}
-            >
-              Next
-            </button>
+              {[20, 50, 100].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </Select>
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              disabled={loading}
+              onPageChange={(next) => updateParam('page', String(next))}
+            />
           </div>
         </>
       )}

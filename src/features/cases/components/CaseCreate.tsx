@@ -60,6 +60,7 @@ function CaseCreate() {
       <h2>Create case</h2>
       <TextField
         label="Title"
+        required
         value={values.title}
         error={fieldErrors.title}
         onChange={(e) => setValues({ ...values, title: e.target.value })}

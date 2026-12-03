@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router'
 import { Alert, Button, Select, TextField } from 'innovations-ui-kit'
 import type { AppContext } from '../../../App.tsx'
@@ -12,9 +12,17 @@ function label(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+type Customer = {
+  id: string
+  name: string
+  email: string
+}
+
 function CaseCreate() {
   const { role } = useOutletContext<AppContext>()
   const navigate = useNavigate()
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [loadingCustomers, setLoadingCustomers] = useState(true)
   const [values, setValues] = useState({
     title: '',
     description: '',
@@ -25,6 +33,30 @@ function CaseCreate() {
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadCustomers() {
+      setLoadingCustomers(true)
+      try {
+        const response = await fetch('/api/customers', { signal: controller.signal })
+        if (!response.ok) throw new Error(`Failed to load customers (${response.status})`)
+
+        const data: unknown = await response.json()
+        if (!Array.isArray(data)) throw new Error('Invalid customers response')
+        setCustomers(data as Customer[])
+      } catch (caught) {
+        if (caught instanceof DOMException && caught.name === 'AbortError') return
+        setError(caught instanceof Error ? caught.message : 'Failed to load customers')
+      } finally {
+        if (!controller.signal.aborted) setLoadingCustomers(false)
+      }
+    }
+
+    void loadCustomers()
+    return () => controller.abort()
+  }, [])
 
   if (!can({ role }, 'create')) return <Alert tone="danger">You do not have permission to create cases.</Alert>
 
@@ -85,12 +117,21 @@ function CaseCreate() {
           </option>
         ))}
       </Select>
-      <TextField
-        label="Customer ID"
+      <Select
+        label="Customer"
+        placeholder={loadingCustomers ? 'Loading customers...' : 'Select customer'}
+        required
         value={values.customer_id}
         error={fieldErrors.customer_id}
         onChange={(e) => setValues({ ...values, customer_id: e.target.value })}
-      />
+        disabled={loadingCustomers}
+      >
+        {customers.map((customer) => (
+          <option key={customer.id} value={customer.id}>
+            {customer.name} ({customer.id})
+          </option>
+        ))}
+      </Select>
       <Button onClick={() => submit()} disabled={submitting}>
         Create case
       </Button>

@@ -34,11 +34,20 @@ vi.mock('innovations-ui-kit', () => ({
     columns,
     rows,
     getRowKey,
+    sort,
+    onSortChange,
     emptyMessage,
   }: {
-    columns: { key: string; header: string; render?: (row: Case) => ReactNode }[]
+    columns: {
+      key: string
+      header: string
+      sortable?: boolean
+      render?: (row: Case) => ReactNode
+    }[]
     rows: Case[]
     getRowKey: (row: Case) => string
+    sort: { key: string; direction: 'ascending' | 'descending' } | null
+    onSortChange: (sort: { key: string; direction: 'ascending' | 'descending' }) => void
     emptyMessage?: string
   }) =>
     rows.length === 0
@@ -49,7 +58,39 @@ vi.mock('innovations-ui-kit', () => ({
           createElement(
             'thead',
             null,
-            createElement('tr', null, columns.map((c) => createElement('th', { key: c.key }, c.header))),
+              createElement(
+                'tr',
+                null,
+                columns.map((column) => {
+                  const isSorted = sort?.key === column.key
+                  const header = column.sortable
+                    ? createElement(
+                        'button',
+                        {
+                          type: 'button',
+                          onClick: () =>
+                            onSortChange({
+                              key: column.key,
+                              direction:
+                                isSorted && sort.direction === 'ascending'
+                                  ? 'descending'
+                                  : 'ascending',
+                            }),
+                        },
+                        column.header,
+                      )
+                    : column.header
+
+                  return createElement(
+                    'th',
+                    {
+                      key: column.key,
+                      'aria-sort': isSorted ? sort.direction : undefined,
+                    },
+                    header,
+                  )
+                }),
+              ),
           ),
           createElement(
             'tbody',
@@ -246,7 +287,7 @@ describe('CaseList', () => {
     expect(screen.getAllByText('Overdue')).toHaveLength(1)
   })
 
-  it('cycles a column sort ascending, descending, then back to default via the URL', async () => {
+  it('sorts a column ascending and descending via the URL', async () => {
     const user = userEvent.setup()
     renderCaseList('/cases?page=3')
     const header = () => screen.getByRole('button', { name: /^Priority/ })
@@ -260,10 +301,6 @@ describe('CaseList', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
     expectLatestRequestToHave({ sort: '-priority' })
 
-    await user.click(header())
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
-    const [requestUrl] = fetchMock.mock.lastCall as [string]
-    expect(new URL(requestUrl, window.location.origin).searchParams.has('sort')).toBe(false)
   })
 
   it('makes only Reference, Priority and Updated at sortable and reflects the sort', async () => {
@@ -271,12 +308,12 @@ describe('CaseList', () => {
     await screen.findByRole('link', { name: 'CF-101' })
 
     expect(screen.getByRole('columnheader', { name: /Updated at/ }).getAttribute('aria-sort')).toBe('descending')
-    expect(screen.getByRole('columnheader', { name: /Reference/ }).getAttribute('aria-sort')).toBe('none')
+    expect(screen.getByRole('columnheader', { name: /Reference/ }).getAttribute('aria-sort')).toBeNull()
     expect(screen.getByRole('columnheader', { name: 'Title' }).querySelector('button')).toBeNull()
     expect(screen.getByRole('columnheader', { name: 'Status' }).querySelector('button')).toBeNull()
   })
 
-  it('renders only a window of rows for a large list', async () => {
+  it('renders all returned rows for a large list', async () => {
     const items = Array.from({ length: 1000 }, (_, i) => ({
       ...caseDto,
       id: `case-${i + 1}`,
@@ -287,9 +324,8 @@ describe('CaseList', () => {
     const { container } = renderCaseList()
 
     expect(await screen.findByRole('link', { name: 'CF-1' })).toBeTruthy()
-    const rowCount = container.querySelectorAll('tbody tr[data-index]').length
-    expect(rowCount).toBeGreaterThan(0)
-    expect(rowCount).toBeLessThan(100)
+    expect(await screen.findByRole('link', { name: 'CF-1000' })).toBeTruthy()
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1000)
   })
 
   it('shows an error when the cases request fails', async () => {

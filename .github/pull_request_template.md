@@ -13,3 +13,4 @@
 ## Checklist
 - [ ] Changes follow the project structure
 - [ ] No unrelated changes included
+- [ ] Changes follow project naming conventions

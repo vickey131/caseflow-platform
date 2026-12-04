@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createElement } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -166,21 +167,17 @@ describe('CaseList', () => {
   })
 
   it('updates the search query and resets to the first page', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
-    fireEvent.change(screen.getByLabelText('Search cases'), {
-      target: { value: 'dashboard' },
-    })
+    await user.type(screen.getByLabelText('Search cases'), 'dashboard')
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-
-    expectLatestRequestToHave({ q: 'dashboard', page: '1' })
+    await waitFor(() => expectLatestRequestToHave({ q: 'dashboard', page: '1' }))
   })
 
   it('updates the status filter and resets to the first page', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
-    fireEvent.change(screen.getByLabelText('Status'), {
-      target: { value: 'in_progress' },
-    })
+    await user.selectOptions(screen.getByLabelText('Status'), 'in_progress')
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
@@ -188,10 +185,9 @@ describe('CaseList', () => {
   })
 
   it('updates the priority filter and resets to the first page', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
-    fireEvent.change(screen.getByLabelText('Priority'), {
-      target: { value: 'urgent' },
-    })
+    await user.selectOptions(screen.getByLabelText('Priority'), 'urgent')
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
@@ -199,10 +195,9 @@ describe('CaseList', () => {
   })
 
   it('updates the page size and resets to the first page', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
-    fireEvent.change(await screen.findByLabelText('Cases per page'), {
-      target: { value: '50' },
-    })
+    await user.selectOptions(await screen.findByLabelText('Cases per page'), '50')
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
@@ -210,8 +205,9 @@ describe('CaseList', () => {
   })
 
   it('sets escalated=true in the URL params and resets to the first page', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
-    fireEvent.click(screen.getByLabelText('Escalated only'))
+    await user.click(screen.getByLabelText('Escalated only'))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
 
@@ -219,11 +215,12 @@ describe('CaseList', () => {
   })
 
   it('initialises the checkbox from the URL and removes the param when unticked', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?escalated=true&page=2')
     const checkbox = screen.getByLabelText('Escalated only') as HTMLInputElement
     expect(checkbox.checked).toBe(true)
 
-    fireEvent.click(checkbox)
+    await user.click(checkbox)
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     const [requestUrl] = fetchMock.mock.lastCall as [string]
@@ -250,19 +247,20 @@ describe('CaseList', () => {
   })
 
   it('cycles a column sort ascending, descending, then back to default via the URL', async () => {
+    const user = userEvent.setup()
     renderCaseList('/cases?page=3')
     const header = () => screen.getByRole('button', { name: /^Priority/ })
     await screen.findByRole('link', { name: 'CF-101' })
 
-    fireEvent.click(header())
+    await user.click(header())
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
     expectLatestRequestToHave({ sort: 'priority', page: '1' })
 
-    fireEvent.click(header())
+    await user.click(header())
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
     expectLatestRequestToHave({ sort: '-priority' })
 
-    fireEvent.click(header())
+    await user.click(header())
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
     const [requestUrl] = fetchMock.mock.lastCall as [string]
     expect(new URL(requestUrl, window.location.origin).searchParams.has('sort')).toBe(false)
@@ -308,11 +306,12 @@ describe('CaseList', () => {
   })
 
   it('retries the request when Retry is clicked', async () => {
+    const user = userEvent.setup()
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500 })
 
     renderCaseList()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    await user.click(await screen.findByRole('button', { name: 'Retry' }))
 
     expect(await screen.findByRole('link', { name: 'CF-101' })).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledTimes(2)

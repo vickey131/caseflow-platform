@@ -31,6 +31,25 @@ git bisect run node test/check.js
 
 ## 4. Bisect log
 
+# bad: [e55078e8754625631cbab19463787e32220828b1] docs: update notes (40)
+# good: [c818b4eb5e46d3f677406037286d4731e869bc49] feat(sla): add SLA hours and breach check
+git bisect start 'v1.1.0' 'v1.0.0'
+# bad: [e48f885913fcc9e97b0ed9a918e5c28d9d3ca6e4] docs: update notes (20)
+git bisect bad e48f885913fcc9e97b0ed9a918e5c28d9d3ca6e4
+# good: [f0af5eedb46c2db4bde704308416071ac682f51c] docs: update notes (10)
+git bisect good f0af5eedb46c2db4bde704308416071ac682f51c
+# bad: [2121c2a004d29cef2edabe30e8aacbd1a42bbbd9] docs: update notes (15)
+git bisect bad 2121c2a004d29cef2edabe30e8aacbd1a42bbbd9
+# good: [98b223c6f5a0edf398b8e15bd2d1626417b7bb4d] docs: update notes (12)
+git bisect good 98b223c6f5a0edf398b8e15bd2d1626417b7bb4d
+# bad: [1368ebaa4d0832dea8831e9b071c21b9a576e5a3] refactor(sla): extract SLA table
+git bisect bad 1368ebaa4d0832dea8831e9b071c21b9a576e5a3
+# good: [38761f33f66bca4efa756c7f1c0218ca92f72c64] docs: update notes (13)
+git bisect good 38761f33f66bca4efa756c7f1c0218ca92f72c64
+# first bad commit: [1368ebaa4d0832dea8831e9b071c21b9a576e5a3] refactor(sla): extract SLA table
+
+## 5. Bisect run
+
 D:\Dev\innovations-lab\ticket-management-system\Exercise\git-practice\bisect-hunt>node test/check.js
 node:assert:152
   throw new AssertionError(obj);
@@ -171,7 +190,7 @@ Date:   Tue Sep 15 14:00:00 2026 +0530
  create mode 100644 src/sla-table.js
 bisect found first bad commit
 
-## 4. First bad commit
+## 6. First bad commit
 
 - **SHA:** `1368ebaa4d0832dea8831e9b071c21b9a576e5a3`
 - **Message:** `refactor(sla): extract SLA table`
@@ -181,12 +200,34 @@ bisect found first bad commit
   - `src/sla.js`
   - `CHANGELOG.md`
 
-## 5. Root cause
+## 7. Root cause
 
 The regression was introduced during the SLA table extraction.
 
 The test expected an SLA value of `8`, but the extracted implementation returned `12`.
 
-## 6. Why the commit message hid the regression
+## 8. Why the commit message hid the regression
 
 The commit was labeled refactor(sla): extract SLA table, which gave no indication that it affected SLA calculations or introduced a regression. As a result, the problem wasn’t obvious from the commit message alone.
+
+## 9. how `git log -S` or `git blame` would have found it too
+
+**Using git log -S**
+
+```bash
+git log -S"12" --oneline
+```
+
+Searches commit history for changes in the number of occurrences of the specified string.
+
+Would have helped identify when a suspicious value or code snippet was introduced or removed.
+
+**Using git blame**
+
+```bash
+git blame -w -C
+```
+
+Shows the commit, author, and date associated with each line.
+
+Could help trace suspicious code back to the commit that introduced it.

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -91,15 +92,14 @@ describe('CaseDetails', () => {
   })
 
   it('lets an agent move a new case to in progress via PATCH', async () => {
+    const user = userEvent.setup()
     renderDetails()
-    fireEvent.change(await screen.findByLabelText('Change status'), {
-      target: { value: 'in_progress' },
-    })
+    await user.selectOptions(await screen.findByLabelText('Change status'), 'in_progress')
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({ ...caseDto, status: 'in_progress' }),
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+    await user.click(screen.getByRole('button', { name: 'Update status' }))
 
     expect(await screen.findByText('Status: In progress')).toBeTruthy()
     const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]
@@ -109,29 +109,27 @@ describe('CaseDetails', () => {
   })
 
   it('applies the status optimistically in onMutate', async () => {
+    const user = userEvent.setup()
     renderDetails()
-    fireEvent.change(await screen.findByLabelText('Change status'), {
-      target: { value: 'in_progress' },
-    })
+    await user.selectOptions(await screen.findByLabelText('Change status'), 'in_progress')
     fetchMock.mockReturnValue(new Promise(() => undefined))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+    await user.click(screen.getByRole('button', { name: 'Update status' }))
 
     expect(screen.getByText('Status: In progress')).toBeTruthy()
   })
 
   it('restores the previous status when an optimistic PATCH fails', async () => {
+    const user = userEvent.setup()
     renderDetails()
-    fireEvent.change(await screen.findByLabelText('Change status'), {
-      target: { value: 'in_progress' },
-    })
+    await user.selectOptions(await screen.findByLabelText('Change status'), 'in_progress')
     fetchMock.mockResolvedValue({
       ok: false,
       status: 409,
       json: async () => ({ error: { message: 'Status update rejected' } }),
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update status' }))
+    await user.click(screen.getByRole('button', { name: 'Update status' }))
 
     expect(await screen.findByText('Status update rejected')).toBeTruthy()
     expect(await screen.findByText('Status: New')).toBeTruthy()
@@ -155,11 +153,12 @@ describe('CaseDetails', () => {
     }
 
     it('lets an agent escalate with a valid reason and sends the role header', async () => {
+      const user = userEvent.setup()
       renderDetails()
-      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      await user.type(await screen.findByLabelText('Escalation reason'), reason)
       expect(screen.queryByRole('button', { name: 'De-escalate' })).toBeNull()
       fetchMock.mockResolvedValue({ ok: true, json: async () => escalatedDto })
-      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+      await user.click(screen.getByRole('button', { name: 'Escalate' }))
 
       expect(await screen.findByText('Escalated')).toBeTruthy()
       const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]
@@ -171,23 +170,25 @@ describe('CaseDetails', () => {
     })
 
     it('rejects a short reason without calling the API', async () => {
+      const user = userEvent.setup()
       renderDetails()
-      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: 'too short' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+      await user.type(await screen.findByLabelText('Escalation reason'), 'too short')
+      await user.click(screen.getByRole('button', { name: 'Escalate' }))
 
       expect(await screen.findByText('Reason must be at least 10 characters')).toBeTruthy()
       expect(fetchMock).toHaveBeenCalledTimes(1) // only the initial load
     })
 
     it('shows the server error message from the response body', async () => {
+      const user = userEvent.setup()
       renderDetails()
-      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      await user.type(await screen.findByLabelText('Escalation reason'), reason)
       fetchMock.mockResolvedValue({
         ok: false,
         status: 409,
         json: async () => ({ error: { code: 'invalid_state', message: 'Case is already escalated' } }),
       })
-      fireEvent.click(screen.getByRole('button', { name: 'Escalate' }))
+      await user.click(screen.getByRole('button', { name: 'Escalate' }))
 
       expect((await screen.findByRole('alert')).textContent).toBe('Case is already escalated')
     })
@@ -201,11 +202,12 @@ describe('CaseDetails', () => {
       cleanup()
 
       role = 'admin'
+      const user = userEvent.setup()
       renderDetails()
-      fireEvent.change(await screen.findByLabelText('Escalation reason'), { target: { value: reason } })
+      await user.type(await screen.findByLabelText('Escalation reason'), reason)
       expect(screen.queryByRole('button', { name: 'Escalate' })).toBeNull()
       fetchMock.mockResolvedValue({ ok: true, json: async () => caseDto })
-      fireEvent.click(screen.getByRole('button', { name: 'De-escalate' }))
+      await user.click(screen.getByRole('button', { name: 'De-escalate' }))
 
       await waitFor(() => expect(screen.queryByText('Escalated')).toBeNull())
       const [url, init] = fetchMock.mock.lastCall as [string, RequestInit]

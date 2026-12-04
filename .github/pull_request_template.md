@@ -14,3 +14,4 @@
 - [ ] Changes follow the project structure
 - [ ] No unrelated changes included
 - [ ] Changes follow project naming conventions
+- [ ] No sensitive data are included

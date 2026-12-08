@@ -16,4 +16,16 @@ test.describe('CaseFlow workflows', () => {
     await fillAndSubmitNewCase(page, 'E2E created case');
     await expect(page.getByText('Status: New')).toBeVisible();
   });
+  test('form validation rejects missing and invalid fields', async ({ page }) => {
+    await page.goto('/cases/new');
+    await page.getByRole('button', { name: 'Create case' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Validation failed' })).toBeVisible();
+    await expect(page).toHaveURL(/\/cases\/new$/);
+
+    await page.getByLabel('Title').fill('abc');
+    await page.getByLabel('Customer').selectOption({ label: 'Northwind Health (cust-1)' });
+    await page.getByRole('button', { name: 'Create case' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Validation failed' })).toBeVisible();
+    await expect(page).toHaveURL(/\/cases\/new$/);
+  });
 });

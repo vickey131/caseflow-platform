@@ -1,36 +1,26 @@
-import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-
-async function fillAndSubmitNewCase(page: Page, title: string) {
-  await page.goto('/cases/new');
-  await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Description').fill('Created by Playwright');
-  await page.getByLabel('Customer').selectOption({ label: 'Northwind Health (cust-1)' });
-  await page.getByRole('button', { name: 'Create case' }).click();
-  await expect(page).toHaveURL(/\/cases\/(?!new$)[^/]+$/);
-  await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
-}
+import { casesTable, goToCases, goToNewCase, openEditForm, validationAlert } from './helpers';
 
 test.describe('CaseFlow workflows', () => {
-  test('create a case', async ({ page }) => {
-    await fillAndSubmitNewCase(page, 'E2E created case');
+  test('create a case', async ({ page, createCase }) => {
+    await createCase('E2E created case');
     await expect(page.getByText('Status: New')).toBeVisible();
   });
   test('form validation rejects missing and invalid fields', async ({ page }) => {
     await page.goto('/cases/new');
     await page.getByRole('button', { name: 'Create case' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Validation failed' })).toBeVisible();
+    await expect(validationAlert(page)).toBeVisible();
     await expect(page).toHaveURL(/\/cases\/new$/);
 
     await page.getByLabel('Title').fill('abc');
     await page.getByLabel('Customer').selectOption({ label: 'Northwind Health (cust-1)' });
     await page.getByRole('button', { name: 'Create case' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Validation failed' })).toBeVisible();
+    await expect(validationAlert(page)).toBeVisible();
     await expect(page).toHaveURL(/\/cases\/new$/);
   });
 
-  test('change the status of a case', async ({ page }) => {
-    await fillAndSubmitNewCase(page, 'E2E status change case');
+  test('change the status of a case', async ({ page, createCase }) => {
+    await createCase('E2E status change case');
     await page.getByLabel('Change status').selectOption({ label: 'In progress' });
     await page.getByRole('button', { name: 'Update status' }).click();
     await expect(page.getByText('Status: In progress')).toBeVisible();
@@ -38,7 +28,7 @@ test.describe('CaseFlow workflows', () => {
 
   test('filter cases by status and priority', async ({ page }) => {
     await page.goto('/cases');
-    const table = page.getByRole('table', { name: 'Cases' });
+    const table = casesTable(page);
 
     await page.getByLabel('Status').selectOption({ label: 'New' });
     await expect(page).toHaveURL(/status=new/);
@@ -52,10 +42,9 @@ test.describe('CaseFlow workflows', () => {
     await expect(table.getByRole('cell', { name: /^(Low|Medium|High)\b/ })).toHaveCount(0);
   });
 
-  test('edit an existing case', async ({ page }) => {
-    await fillAndSubmitNewCase(page, 'E2E edit case');
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    const editForm = page.getByRole('region', { name: 'Edit case' });
+  test('edit an existing case', async ({ page, createCase }) => {
+    await createCase('E2E edit case');
+    const editForm = await openEditForm(page);
     await editForm.getByLabel('Title').fill('E2E edited title');
     await editForm.getByLabel('Priority').selectOption({ label: 'High' });
     await editForm.getByRole('button', { name: 'Save' }).click();
@@ -65,27 +54,26 @@ test.describe('CaseFlow workflows', () => {
 
   test('navigate between list, details and create pages', async ({ page }) => {
     await page.goto('/cases');
-    await page
-      .getByRole('table', { name: 'Cases' })
+    await casesTable(page)
       .getByRole('link', { name: /^CF-\d+$/ })
       .first()
       .click();
     await expect(page).toHaveURL(/\/cases\/(?!new$)[^/]+$/);
     await expect(page.getByRole('heading', { level: 3, name: 'Overview' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'New case' }).click();
+    await goToNewCase(page);
     await expect(page).toHaveURL(/\/cases\/new$/);
     await expect(page.getByRole('heading', { level: 2, name: 'Create case' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Cases', exact: true }).click();
+    await goToCases(page);
     await expect(page).toHaveURL(/\/cases$/);
     await expect(page.getByRole('heading', { level: 2, name: 'Cases' })).toBeVisible();
   });
 });
 
 test.describe('CaseFlow error and loading states', () => {
-  test('shows an error and keeps the edit form open when save returns 500', async ({ page }) => {
-    await fillAndSubmitNewCase(page, 'E2E save failure case');
+  test('shows an error and keeps the edit form open when save returns 500', async ({ page, createCase }) => {
+    await createCase('E2E save failure case');
     // MSW's service worker handles requests, so page.route cannot see them.
     // Instead make the page's own PATCH calls ask the mock API to fail.
     await page.evaluate(() => {
@@ -100,8 +88,7 @@ test.describe('CaseFlow error and loading states', () => {
       };
     });
 
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    const editForm = page.getByRole('region', { name: 'Edit case' });
+    const editForm = await openEditForm(page);
     await editForm.getByLabel('Title').fill('E2E title that will not save');
     await editForm.getByRole('button', { name: 'Save' }).click();
 
@@ -115,9 +102,9 @@ test.describe('CaseFlow error and loading states', () => {
   test('shows a loading state while the case list is slow to load', async ({ page }) => {
     await page.goto('/cases?mock_delay=1500');
     await expect(page.getByText('Loading cases...')).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Cases' })).toHaveCount(0);
+    await expect(casesTable(page)).toHaveCount(0);
 
-    await expect(page.getByRole('table', { name: 'Cases' })).toBeVisible();
+    await expect(casesTable(page)).toBeVisible();
     await expect(page.getByText('Loading cases...')).toHaveCount(0);
   });
 

@@ -82,3 +82,48 @@ test.describe('CaseFlow workflows', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Cases' })).toBeVisible();
   });
 });
+
+test.describe('CaseFlow error and loading states', () => {
+  test('shows an error and keeps the edit form open when save returns 500', async ({ page }) => {
+    await fillAndSubmitNewCase(page, 'E2E save failure case');
+    // MSW's service worker handles requests, so page.route cannot see them.
+    // Instead make the page's own PATCH calls ask the mock API to fail.
+    await page.evaluate(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        if (init?.method === 'PATCH') {
+          const url = new URL(typeof input === 'string' ? input : (input as Request).url, location.origin);
+          url.searchParams.set('mock_fail', '500');
+          return original(url.toString(), init);
+        }
+        return original(input, init);
+      };
+    });
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editForm = page.getByRole('region', { name: 'Edit case' });
+    await editForm.getByLabel('Title').fill('E2E title that will not save');
+    await editForm.getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByRole('alert').filter({ hasText: 'Injected server error' })).toBeVisible();
+    await expect(editForm).toBeVisible();
+    await expect(editForm.getByLabel('Title')).toHaveValue('E2E title that will not save');
+    await expect(editForm.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await expect(page.getByRole('heading', { level: 2, name: 'E2E save failure case' })).toBeVisible();
+  });
+
+  test('shows a loading state while the case list is slow to load', async ({ page }) => {
+    await page.goto('/cases?mock_delay=1500');
+    await expect(page.getByText('Loading cases...')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Cases' })).toHaveCount(0);
+
+    await expect(page.getByRole('table', { name: 'Cases' })).toBeVisible();
+    await expect(page.getByText('Loading cases...')).toHaveCount(0);
+  });
+
+  test('shows a not found message for a missing case', async ({ page }) => {
+    await page.goto('/cases/c-does-not-exist');
+    await expect(page.getByRole('alert').filter({ hasText: 'Case not found' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Overview' })).toHaveCount(0);
+  });
+});

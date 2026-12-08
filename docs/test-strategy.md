@@ -58,3 +58,48 @@ Not E2E (cover lower down): the full permission matrix, field-by-field validatio
 - Component: `vi.stubGlobal('fetch', …)` in `beforeEach`. In `afterEach`: `cleanup`, `vi.unstubAllGlobals`, `vi.clearAllMocks`. A new `QueryClient` per render so cached data does not carry over.
 - E2E (when added): reset before each test and use the seeded users. Each test finds or creates its own case and does not depend on test order or on data another test changed.
 - No shared mutable state, no order dependence, no real network.
+
+## 6. Debugging a failing E2E test with a trace
+
+Worked example: we broke a test on purpose and diagnosed it from the trace alone.
+
+**1. The deliberate break.** In `tests/caseflow-workflows.spec.ts`, test "change the status of a case", the button locator was changed from `{ name: 'Update status' }` to `{ name: 'Update state' }`. This simulates a common real failure: the UI label changed, or the test has a typo.
+
+**2. Run with tracing forced on.** The config only records a trace `on-first-retry`, and local runs have no retries, so no trace exists by default. Override it:
+
+```
+npx playwright test -g "change the status" --trace on
+```
+
+**3. Read the failure.** The report said `locator.click: Test timeout of 30000ms exceeded`, with `waiting for getByRole('button', { name: 'Update state' })`. A timeout on a locator means the element never matched. It does not say whether the app or the test is wrong. The trace answers that.
+
+**4. Open the trace.**
+
+```
+npx playwright show-trace test-results/<test-folder>/trace.zip
+```
+
+In the viewer:
+- **Actions list (left):** every step before the click is green (`Navigate`, `Fill`, `Fill`, `Select option`, `Click`, `toHaveURL`, the select of "In progress"). The last `Click` is red and waited the whole 30s. So the app reached the right page, and only the final locator failed.
+- **Before/After snapshot tabs:** show the DOM at that moment. The page was the case details for "E2E status change case" with "In progress" selected in the dropdown.
+- **Locator / Call tab:** lists the exact locator and the retries.
+- **Network tab:** check for failed requests. This is how you tell a locator problem from an API problem.
+- **Console tab:** only an MSW warning about `GET /cases/new` (harmless noise).
+
+The same snapshot is also saved as text in `test-results/<test-folder>/error-context.md` (accessibility tree). It listed `button "Update status"` inside `region "Update status"`.
+
+**5. Diagnosis.** The element exists but its accessible name is "Update status", not "Update state". This is a **test bug (wrong locator)**, not a product bug. Fix: restore the locator to `getByRole('button', { name: 'Update status' })`. The test then passed.
+
+**Triage checklist** (use the trace to choose):
+
+| What the trace shows | Likely cause | Fix |
+|---|---|---|
+| Element absent, page is on the wrong route or still loading | Product bug or missing wait | Fix the app, or assert on the loaded state first |
+| Element present with a different name or role | Stale or wrong locator | Update the locator (prefer `getByRole` / `getByLabel`) |
+| Element present but covered, disabled or detached | Timing or overlay | Wait on the enabling condition, not a fixed sleep |
+| Request is 4xx/5xx in the Network tab | API or mock data issue | Check the handler, `x-mock-fail` / `mock_fail` params |
+
+**Tips**
+- Do not raise the timeout to make a locator failure go away. Fix the locator.
+- In CI, `on-first-retry` records the trace on the retry run, so download the `playwright-report` artifact and open the trace from there.
+- `test-results/` and `playwright-report/` are git-ignored; do not commit traces.

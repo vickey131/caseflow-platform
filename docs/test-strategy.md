@@ -61,7 +61,7 @@ Not E2E (cover lower down): the full permission matrix, field-by-field validatio
 
 ## 6. Debugging a failing E2E test with a trace
 
-Worked example: we broke a test on purpose and diagnosed it from the trace alone.
+Worked example: I broke a test on purpose and diagnosed it from the trace alone.
 
 **1. The deliberate break.** In `tests/caseflow-workflows.spec.ts`, test "change the status of a case", the button locator was changed from `{ name: 'Update status' }` to `{ name: 'Update state' }`. This simulates a common real failure: the UI label changed, or the test has a typo.
 

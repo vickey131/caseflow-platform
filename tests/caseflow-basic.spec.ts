@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 
 test.describe('CaseFlow basics', () => {
   test('application loads with header, navigation and main area', async ({ page }) => {

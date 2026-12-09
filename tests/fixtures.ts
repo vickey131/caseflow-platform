@@ -13,12 +13,18 @@ export const test = base.extend<{ createCase: (title: string) => Promise<void> }
   // Creates a case through the UI and leaves the page on its detail view.
   createCase: async ({ page }, use) => {
     await use(async (title) => {
-      await page.goto('/cases/new');
-      await page.getByLabel('Title').fill(title);
-      await page.getByLabel('Description').fill('Created by Playwright');
-      await page.getByLabel('Customer').selectOption({ label: 'Northwind Health (cust-1)' });
-      await page.getByRole('button', { name: 'Create case' }).click();
-      await expect(page).toHaveURL(/\/cases\/(?!new$)[^/]+$/);
+      // Vite's dev server can fully reload the page the first time a lazy route loads
+      // (dependency re-optimization), wiping the form mid-fill. Retry the whole flow;
+      // a retry only happens when no case was created (URL never left /cases/new).
+      await expect(async () => {
+        await page.goto('/cases/new');
+        await page.getByLabel('Title').fill(title);
+        await page.getByLabel('Description').fill('Created by Playwright');
+        await page.getByLabel('Customer').selectOption({ label: 'Northwind Health (cust-1)' });
+        await expect(page.getByLabel('Title')).toHaveValue(title, { timeout: 1000 });
+        await page.getByRole('button', { name: 'Create case' }).click();
+        await expect(page).toHaveURL(/\/cases\/(?!new$)[^/]+$/, { timeout: 3000 });
+      }).toPass({ timeout: 20_000 });
       await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible();
     });
   },

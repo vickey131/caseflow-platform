@@ -90,6 +90,8 @@ test.describe('CaseFlow resilience', () => {
   test('a slow stale response never overwrites a newer filtered result', async ({ page }) => {
     let releaseStale!: () => void;
     const staleGate = new Promise<void>((resolve) => (releaseStale = resolve));
+    let staleSettled!: () => void;
+    const staleDone = new Promise<void>((resolve) => (staleSettled = resolve));
     await page.route('**/api/cases?*', async (route) => {
       if (route.request().url().includes('status=new')) {
         return route.fulfill({ ...json, body: listBody(caseDto(9105, 'Fresh filtered')) });
@@ -97,6 +99,7 @@ test.describe('CaseFlow resilience', () => {
       await staleGate;
       // The app aborts this request when the filter changes, so fulfilling may fail; that is expected.
       await route.fulfill({ ...json, body: listBody(caseDto(9104, 'Stale unfiltered')) }).catch(() => {});
+      staleSettled();
     });
 
     await page.goto('/cases');
@@ -104,8 +107,10 @@ test.describe('CaseFlow resilience', () => {
     await expect(page.getByRole('link', { name: 'CF-9105' })).toBeVisible();
 
     releaseStale();
-    // Give the stale response a chance to (wrongly) land, then confirm the fresh data stayed.
-    await page.waitForTimeout(300);
+    // Wait until the stale response has actually been delivered (or aborted), then flush a
+    // render frame so any wrong overwrite would be visible before we assert.
+    await staleDone;
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
     await expect(page.getByRole('link', { name: 'CF-9105' })).toBeVisible();
     await expect(page.getByText('Stale unfiltered')).toHaveCount(0);
   });

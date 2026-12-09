@@ -1,17 +1,5 @@
-import type { Page } from '@playwright/test';
-import { test, expect } from '@playwright/test';
-
-// The app starts an MSW service worker, which answers /api/* before Playwright can see the request.
-// So page.route first replaces the MSW module with a no-op worker, and the app then talks to the
-// network, where page.route can fulfill /api/cases itself.
-async function disableMsw(page: Page) {
-  await page.route('**/src/mocks/browser.ts*', (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      body: 'export const worker = { start: async () => {} };',
-    }),
-  );
-}
+import { mockedTest as test, expect } from './fixtures';
+import { casesTable } from './helpers';
 
 const customer = { id: 'cust-1', name: 'Northwind Health', email: 'it@northwind.example' };
 
@@ -36,8 +24,6 @@ function caseDto(n: number, title: string) {
 
 test.describe('CaseFlow with page.route', () => {
   test('renders cases from a stubbed /api/cases response', async ({ page }) => {
-    await disableMsw(page);
-
     let requestedUrl = '';
     await page.route('**/api/cases?*', (route) => {
       requestedUrl = route.request().url();
@@ -55,7 +41,7 @@ test.describe('CaseFlow with page.route', () => {
 
     await page.goto('/cases');
 
-    const table = page.getByRole('table', { name: 'Cases' });
+    const table = casesTable(page);
     await expect(table.getByRole('link', { name: 'CF-9001' })).toBeVisible();
     await expect(table.getByRole('link', { name: 'CF-9002' })).toBeVisible();
     await expect(table.getByText('Stubbed case alpha')).toBeVisible();
@@ -64,8 +50,6 @@ test.describe('CaseFlow with page.route', () => {
   });
 
   test('shows an error, then recovers when Retry succeeds', async ({ page }) => {
-    await disableMsw(page);
-
     // A flag, not a call count: StrictMode runs the load effect twice in dev.
     let failing = true;
     await page.route('**/api/cases?*', (route) => {

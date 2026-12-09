@@ -103,3 +103,26 @@ The same snapshot is also saved as text in `test-results/<test-folder>/error-con
 - Do not raise the timeout to make a locator failure go away. Fix the locator.
 - In CI, `on-first-retry` records the trace on the retry run, so download the `playwright-report` artifact and open the trace from there.
 - `test-results/` and `playwright-report/` are git-ignored; do not commit traces.
+
+## 7. Parallel execution results (Day 13 – Hour 5)
+
+Full suite run across all 5 Playwright projects (chromium, firefox, webkit, mobile-chrome, mobile-safari):
+
+```
+npx playwright test --workers=4 --repeat-each=3
+```
+
+| Metric | Result |
+|---|---|
+| Total runs | 375 |
+| Passed | 366 |
+| Failed | 0 |
+| Skipped | 9 |
+| Retries | 0 |
+| Flaky tests | None observed |
+
+**Skips are intentional.** The keyboard-focus test in `tests/caseflow-a11y.spec.ts` is skipped on mobile (no physical keyboard) and on WebKit (links are skipped when tabbing by default). That is 3 projects (mobile-chrome, mobile-safari, webkit) × 3 repeats = 9 skips.
+
+**Harmless warnings in the dev-server output:**
+- MSW "intercepted a request without a matching request handler" for page navigations such as `GET /cases`, `/cases/new` and `/cases/<id>`. These are app routes, not API calls, and do not affect results.
+- React Router "No `HydrateFallback` element provided to render during initial hydration".

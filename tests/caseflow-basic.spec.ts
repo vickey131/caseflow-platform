@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { casesTable, goToCases, goToNewCase } from './helpers';
 
 test.describe('CaseFlow basics', () => {
   test('application loads with header, navigation and main area', async ({ page }) => {
@@ -13,11 +14,11 @@ test.describe('CaseFlow basics', () => {
   test('user can navigate between Cases and New case', async ({ page }) => {
     await page.goto('/');
 
-    await page.getByRole('link', { name: 'Cases', exact: true }).click();
+    await goToCases(page);
     await expect(page).toHaveURL(/\/cases$/);
     await expect(page.getByRole('heading', { level: 2, name: 'Cases' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'New case' }).click();
+    await goToNewCase(page);
     await expect(page).toHaveURL(/\/cases\/new$/);
     await expect(page.getByRole('heading', { name: 'Create case' })).toBeVisible();
   });
@@ -25,7 +26,7 @@ test.describe('CaseFlow basics', () => {
   test('case list shows a table with columns, case links and pagination', async ({ page }) => {
     await page.goto('/cases');
 
-    const table = page.getByRole('table', { name: 'Cases' });
+    const table = casesTable(page);
     await expect(table).toBeVisible();
 
     for (const name of ['Reference', 'Title', 'Status', 'Priority', 'Updated at']) {
@@ -58,7 +59,7 @@ test.describe('CaseFlow basics', () => {
 
     await search.fill('CF-1001');
 
-    const table = page.getByRole('table', { name: 'Cases' });
+    const table = casesTable(page);
     await expect(table.getByRole('link', { name: 'CF-1001' })).toBeVisible();
     // Header row + exactly one matching case row.
     await expect(table.getByRole('row')).toHaveCount(2);

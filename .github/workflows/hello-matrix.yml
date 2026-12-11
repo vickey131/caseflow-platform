@@ -1,0 +1,61 @@
+name: Hello Matrix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/day14]
+    paths:
+      - ".github/workflows/hello-matrix.yml"
+permissions:
+  contents: read
+
+jobs:
+  hello:
+    name: hello (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Say hello
+        shell: bash
+        run: |
+          echo "Hello, world from ${{ matrix.os }} on Node ${{ matrix.node }}!"
+          node --version
+
+      - name: Write hello file
+        shell: bash
+        run: |
+          mkdir -p out
+          echo "Hello from ${{ matrix.os }} / node ${{ matrix.node }} (sha ${{ github.sha }})" > out/hello.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          # artifact names must be unique per matrix leg in v4
+          name: hello-${{ matrix.os }}-node${{ matrix.node }}
+          path: out/hello.txt
+          retention-days: 3
+
+  collect:
+    name: collect artifacts
+    needs: hello
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hello-*
+          path: all
+      - name: Show collected artifacts
+        run: |
+          ls -R all
+          echo "--- contents ---"
+          tail -n +1 all/*/hello.txt

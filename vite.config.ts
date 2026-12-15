@@ -1,11 +1,10 @@
 import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
 
-// https://vite.dev/config/
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || '/',
   plugins: [react()],
   test: {
-    // Playwright e2e specs live in tests/ and are run via `npm run test:e2e`
     exclude: [...configDefaults.exclude, 'tests/**'],
   },
 })

@@ -37,6 +37,7 @@ function CaseCreate() {
   useEffect(() => {
     const controller = new AbortController()
 
+    // Cancel the request if the form unmounts before customers finish loading.
     async function loadCustomers() {
       setLoadingCustomers(true)
       try {

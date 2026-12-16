@@ -83,10 +83,11 @@ jobs:
             --distribution-id "${{ vars.CLOUDFRONT_PREVIEW_DISTRIBUTION_ID }}" \
             --paths "/pr-${PR_NUMBER}/*"
 
-      - name: Comment preview URL
+            - name: Comment preview URL
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh pr comment "$PR_NUMBER" \
+            --repo "$GITHUB_REPOSITORY" \
             --body "CaseFlow preview: https://${{ vars.CLOUDFRONT_PREVIEW_DOMAIN }}/pr-${PR_NUMBER}/"

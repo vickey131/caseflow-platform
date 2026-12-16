@@ -65,3 +65,30 @@ Only one: the Playwright end-to-end suite in `tests/`, run by `npx playwright te
 | `cypress:run`, `test:cypress` | Cypress E2E |
 
 `test:e2e` (`playwright test`) is the same command the workflow already runs. `dev` and `preview` are local-use scripts.
+
+## Current CI and preview deployment
+
+The repository now has separate workflows for CI checks and PR preview deployments.
+
+### CI workflow
+
+File: `.github/workflows/ci.yml`
+
+Triggered by pull requests and pushes to `main`. It runs linting, type checking, unit tests, the production build, and Playwright tests. The build output is uploaded as the `dist` artifact and retained for 7 days.
+
+### PR preview deployment
+
+File: `.github/workflows/preview-deploy.yml`
+
+Triggered when a pull request is opened, updated, or reopened. It builds the application with a PR-specific base path, uploads the `caseflow-preview` artifact, and deploys it to the corresponding S3 prefix. CloudFront is invalidated so the updated preview becomes available.
+
+- S3 prefix: `pr-<PR_NUMBER>/`
+- Artifact name: `caseflow-preview`
+- Artifact retention: 1 day
+- Preview URL: `https://d36k9ue3iak7iz.cloudfront.net/pr-<PR_NUMBER>/`
+
+The preview deployment is limited to pull requests originating from the same repository.
+
+### Rollback safety
+
+The rollback drill is performed only against an isolated PR preview. It must not introduce a deliberate failure into the production branch or production environment.

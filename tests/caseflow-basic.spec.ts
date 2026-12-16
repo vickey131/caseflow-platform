@@ -1,9 +1,9 @@
-import { test, expect } from './fixtures';
+import { test, expect } from '@playwright/test';
 import { casesTable, goToCases, goToNewCase } from './helpers';
 
 test.describe('CaseFlow basics', () => {
-  test('application loads with header, navigation and main area', async ({ page }) => {
-    await page.goto('/');
+  test('@smoke application loads with header, navigation and main area', async ({ page }) => {
+    await page.goto('./');
 
     await expect(page.getByRole('heading', { level: 1, name: 'CaseFlow' })).toBeVisible();
     await expect(page.getByRole('banner')).toBeVisible();
@@ -11,8 +11,8 @@ test.describe('CaseFlow basics', () => {
     await expect(page.getByLabel('Role')).toBeEnabled();
   });
 
-  test('user can navigate between Cases and New case', async ({ page }) => {
-    await page.goto('/');
+  test('@smoke user can navigate between Cases and New case', async ({ page }) => {
+    await page.goto('./');
 
     await goToCases(page);
     await expect(page).toHaveURL(/\/cases$/);
@@ -23,8 +23,9 @@ test.describe('CaseFlow basics', () => {
     await expect(page.getByRole('heading', { name: 'Create case' })).toBeVisible();
   });
 
-  test('case list shows a table with columns, case links and pagination', async ({ page }) => {
-    await page.goto('/cases');
+  test('@smoke case list shows a table with columns, case links and pagination', async ({ page }) => {
+    await page.goto('./');
+    await goToCases(page);
 
     const table = casesTable(page);
     await expect(table).toBeVisible();

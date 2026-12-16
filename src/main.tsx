@@ -18,6 +18,7 @@ async function enableMocking() {
 }
 
 enableMocking().then(() => {
+   throw new Error("Intentional rollback drill failure");
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>

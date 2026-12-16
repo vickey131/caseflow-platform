@@ -92,3 +92,35 @@ The preview deployment is limited to pull requests originating from the same rep
 ### Rollback safety
 
 The rollback drill is performed only against an isolated PR preview. It must not introduce a deliberate failure into the production branch or production environment.
+
+## Failure and rollback drill
+
+The rollback drill was performed against PR #16's isolated preview environment.
+
+### Release history
+
+| Stage | Commit SHA |
+|---|---|
+| Known-good release | `5b2176679bf8cfcf4e102463234132d05a063f05` |
+| Deliberate bad release | `67a41b3a76c89a1432543f2484f678247c1e13ca` |
+| Rollback commit | `528b743f82f60cb1f22736cd8f130e2cfd6339b2` |
+
+### Workflow runs
+
+- Known-good preview: `49731910543`
+- Bad release preview: `49784648437`
+- Rollback preview: successful deployment after the revert.
+
+### Recovery procedure
+
+1. Identify the failed release using its commit SHA and GitHub Actions logs.
+2. Roll back the code using `git revert` and push the revert commit.
+3. Verify that the preview deployment succeeds and the application works.
+4. For artifact-based recovery, download the known-good `caseflow-preview` artifact from its original workflow run.
+5. Extract the ZIP and sync its contents to the corresponding S3 PR prefix using `aws s3 sync --delete`.
+6. Invalidate the CloudFront cache and wait until the invalidation status is `Completed`.
+7. Verify that the preview serves the restored application.
+
+The known-good artifact was manually restored to `pr-16/` and CloudFront invalidation completed successfully.
+
+**Result:** Code rollback and exact known-good artifact recovery were verified in the PR preview environment. No production deployment was affected.

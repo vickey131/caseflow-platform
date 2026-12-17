@@ -94,64 +94,152 @@ Each item below corresponds to the same numbered requirement in CR-031.
 
 ## 4. Implementation Breakdown
 
-Estimates cover implementation and verification, not the Hour 1 planning work.
+Hour 2 is limited to backend/domain architecture, MSW behavior, and backend-focused tests (tasks 1–3 below). Tasks 4–9 are later implementation work and are explicitly deferred from Hour 2.
 
 | Task | Description | Relevant files/modules | Dependencies | Estimate |
 |---|---|---|---|---:|
-| 1. Domain, identity, and permissions | Add activity schemas/types and mapping; define assignment authorization rules; extend app identity context for the selected user ID. | `src/features/cases/model/case.ts`, `src/features/cases/model/permissions.ts`, `src/App.tsx` | None; identity-header decision should be resolved early. | 1–1.5 h |
-| 2. Assignment endpoint | Implement and test `PUT /api/cases/:id/assignee`, target validation, role/ownership checks, closed-state rejection, and automatic `new` to `in_progress`. | `src/features/cases/api/handlers.ts`, `src/features/cases/api/handlers.test.ts`, `src/features/cases/model/permissions.test.ts` | Task 1 | 1.5–2 h |
-| 3. Activity capture and read API | Record activity in relevant mock handlers; implement `GET /api/cases/:id/activity`; add stable paging and reset activity in test reset. | `src/features/cases/api/handlers.ts`, `src/features/cases/api/handlers.test.ts`, activity model in `src/features/cases/model/case.ts` or a focused activity model module | Task 1 and identity/event-schema decisions | 2–3 h |
-| 4. React Query integration | Establish query keys and hooks; connect list/detail/user/activity reads and assignment mutations to cache updates or invalidation. | `src/features/cases/hooks/`, `src/features/cases/components/CaseList.tsx`, `src/features/cases/components/CaseDetails.tsx`, `src/main.tsx` | Tasks 2–3 API contracts | 1.5–2.5 h |
-| 5. List ownership UX | Add assignee display, “Assigned to” URL filter, and matching API query behavior. | `src/features/cases/components/CaseList.tsx`, `src/features/cases/components/CaseList.css`, list component tests, `src/features/cases/api/handlers.ts` | Tasks 1–2 and user-resolution approach | 1.5–2 h |
-| 6. Detail assignment controls | Add “Assign to me”/self-unassign for eligible agents and assign/reassign/unassign controls for admins; hide controls for viewers and closed cases. | `src/features/cases/components/CaseDetails.tsx`, `src/features/cases/components/CaseDetails.css`, `src/features/cases/model/permissions.ts`, detail component tests | Tasks 1–2 and 4 | 1.5–2 h |
-| 7. Activity timeline UI | Render timeline as a semantic list, format actors/actions/times, and load additional pages through “Show more.” | `src/features/cases/components/CaseDetails.tsx`, `src/features/cases/components/CaseDetails.css`, activity hook, detail component tests | Tasks 3–4 and actor-name resolution | 1.5–2 h |
-| 8. Test coverage and end-to-end flows | Complete model/API/component tests and cover assignment, filter URL, timeline paging, and accessibility in Playwright. | Existing `src/features/cases/**/*.test.ts*`, `tests/caseflow-workflows.spec.ts`, `tests/caseflow-a11y.spec.ts` | Tasks 1–7; can be written alongside implementation | 2.5–3.5 h |
-| 9. Final validation | Run relevant tests, build/typecheck, and lint; resolve regressions from CR-031 changes. | Package scripts in `package.json`; relevant files above | Tasks 1–8 | 1–1.5 h |
+| 1. Domain, identity, and permissions | Add activity schemas/types and mapping; define assignment authorization; resolve actors by `x-user-id` with strict temporary legacy-header compatibility. | `src/features/cases/model/activity.ts` (new), `src/features/cases/model/permissions.ts`, `src/features/cases/model/permissions.test.ts`, `src/App.tsx` | None; identity contract is defined in Section 5. | 1–1.5 h |
+| 2. Assignment API and assignee filtering | Implement and test `PUT /api/cases/:id/assignee`, target validation, role/ownership checks, closed-state rejection, automatic `new` to `in_progress`, and the `assignee=unassigned|me` list filter. | `src/features/cases/api/handlers.ts`, `src/features/cases/api/handlers.test.ts`, `src/features/cases/model/permissions.test.ts` | Task 1 | 1.5–2 h |
+| 3. Activity capture and read API | Record events in relevant mock handlers; implement `GET /api/cases/:id/activity`; add cursor paging and reset activity with cases. | `src/features/cases/api/handlers.ts`, `src/features/cases/api/handlers.test.ts`, `src/features/cases/model/activity.ts` | Tasks 1–2 | 2–3 h |
+| 4. React Query integration (deferred) | Establish query keys and hooks; connect list/detail/user/activity reads and assignment mutations to cache updates or invalidation. | `src/features/cases/hooks/`, `src/features/cases/components/CaseList.tsx`, `src/features/cases/components/CaseDetails.tsx`, `src/main.tsx` | Tasks 2–3 API contracts | 1.5–2.5 h |
+| 5. List ownership UX (deferred) | Add assignee display, “Assigned to” URL filter, and matching API query behavior. | `src/features/cases/components/CaseList.tsx`, `src/features/cases/components/CaseList.css`, list component tests | Tasks 1–2 | 1.5–2 h |
+| 6. Detail assignment controls (deferred) | Add “Assign to me”/self-unassign for eligible agents and assign/reassign/unassign controls for admins; hide controls for viewers and closed cases. | `src/features/cases/components/CaseDetails.tsx`, `src/features/cases/components/CaseDetails.css`, `src/features/cases/model/permissions.ts`, detail component tests | Tasks 1–2 and 4 | 1.5–2 h |
+| 7. Activity timeline UI (deferred) | Render timeline as a semantic list, format actors/actions/times, and load additional pages through “Show more.” | `src/features/cases/components/CaseDetails.tsx`, `src/features/cases/components/CaseDetails.css`, activity hook, detail component tests | Tasks 3–4 | 1.5–2 h |
+| 8. Test coverage and end-to-end flows (deferred) | Complete component tests and cover assignment, filter URL, timeline paging, and accessibility in Playwright. | Existing `src/features/cases/**/*.test.ts*`, `tests/caseflow-workflows.spec.ts`, `tests/caseflow-a11y.spec.ts` | Tasks 1–7; can be written alongside implementation | 2.5–3.5 h |
+| 9. Final validation (deferred) | Run relevant tests, build/typecheck, and lint; resolve regressions from CR-031 changes. | Package scripts in `package.json`; relevant files above | Tasks 1–8 | 1–1.5 h |
 
-**Estimated total: 14–20 hours.** This is the sum of the task ranges above; Day 15 capacity is an open scheduling question in Section 6.
+**Estimated total: 14–20 hours** for the full CR-031 implementation and verification. Hour 2 covers tasks 1–3 only; the remaining tasks are deferred. Day 15 capacity should be tracked separately from this implementation estimate.
 
 ## 5. Technical Approach
 
 ### Domain models and types
 
-Keep the existing `CaseDto.assignee_id: string | null` and `Case.assigneeId`; do not duplicate assignment state elsewhere. Add a validated activity DTO for `id`, `case_id`, `actor_id`, event `type`, nullable/event-dependent `from`, `to`, `reason`, and `created_at`, following the API example and event union in CR-031. Map timestamps to `Date` if the UI model uses dates, consistent with `mapCaseDto`. Final nullability and before/after value types require resolution before coding.
+Keep the existing `CaseDto.assignee_id: string | null` and `Case.assigneeId`; do not duplicate assignment state elsewhere. Add a focused activity model, preferably `src/features/cases/model/activity.ts`, with a discriminated event union and validated DTO schema.
+
+Every event has `id: string`, `case_id: string`, `actor_id: string`, `type`, and `created_at: string`. `created_at` is an RFC 3339/ISO timestamp in UTC, serialized consistently with `Date.toISOString()`. Event-specific fields are:
+
+| Event type | `from` / `to` / `reason` |
+|---|---|
+| `created` | No event-specific fields |
+| `status_changed` | `from` and `to` are case status values |
+| `priority_changed` | `from` and `to` are priority values |
+| `assigned` | `from: null`, `to: string` assignee ID |
+| `unassigned` | `from: string` assignee ID, `to: null` |
+| `reassigned` | `from` and `to` are assignee IDs |
+| `escalated`, `de_escalated` | `reason: string` |
+
+Omit fields that do not apply to a particular event type. Map timestamps to `Date` in the UI-facing model, consistent with `mapCaseDto`; keep API timestamps as strings. Seeded cases start with empty activity history: do not invent historical events or actors.
 
 ### Assignment API, validation, and identity
 
-Implement `PUT /api/cases/:id/assignee` with body `{ "assignee_id": "<user-id>" }` or `{ "assignee_id": null }`; return the complete updated case DTO on success. Implement the contract’s `400 validation_failed` for invalid target values/viewer targets, `403 forbidden` for disallowed acting roles/ownership, and `409 invalid_state` for closed cases. Preserve standard error envelope shape already used by the mock. Error precedence and the ambiguity between acting viewers and viewer targets are open questions, not settled requirements.
+Implement `PUT /api/cases/:id/assignee`:
 
-CR-031 names `x-user-id` as the acting-user header. Extend `AppContext` in `src/App.tsx` to expose an acting ID, initially associated with the existing role-switcher defaults if that product behavior is confirmed. The mock should resolve that ID against its seeded users and derive the role from the user record. Assignment checks belong in the handler as well as in `src/features/cases/model/permissions.ts`; client-side gating is only a UX aid. Existing escalation code and tests use `x-mock-role`/`x-mock-user`, so migrate or temporarily support those headers consistently rather than attributing events differently across endpoints.
+```http
+PUT /api/cases/:id/assignee
+Content-Type: application/json
+x-user-id: <acting-user-id>
+```
 
-For the list filter, use a URL value for “Me” that is resolved using the acting ID, not a hard-coded agent ID. A proposed URL shape is `assignee=me` or `assignee=unassigned`; its final name and API encoding need confirmation.
+Assign or reassign:
+
+```json
+{
+  "assignee_id": "u-2"
+}
+```
+
+Unassign:
+
+```json
+{
+  "assignee_id": null
+}
+```
+
+Success is HTTP 200 with the complete updated case DTO, including `assignee_id` and all existing case fields. Assigning a `new` case also changes its status to `in_progress` in that response.
+
+Use the existing `{ "error": { "code", "message", "fields"? } }` error envelope. Resolve and authorize actor → look up case → validate request and target → check closed state → apply changes. Thus an invalid target returns `400 validation_failed` before closed-state validation; a valid target on a closed case returns `409 invalid_state`. Other expected errors are `403 forbidden` for a disallowed actor or ownership action, and `404 not_found` for an unknown case. A viewer actor is forbidden; a viewer or unknown target is invalid input. A successful no-op assignment returns the current case without creating an assignment event, but a closed case still returns `409`.
+
+`x-user-id` is authoritative for CR-031. Resolve it against the seeded users and derive the actor role from the resolved record; never trust a client-supplied role when `x-user-id` is present. Missing or unknown identities must not fall back to another user.
+
+Existing escalation requests use `x-mock-role` and `x-mock-user`; keep them working temporarily during migration. If only legacy headers are sent, require both and validate that the user exists and has exactly the supplied seeded role. If `x-user-id` is also present, require any supplied legacy values to identify that same user and role. Reject partial, unknown, mismatched, or contradictory identity information. `AppContext` can expose the existing fixed default user ID for its selected role; this does not add a user selector.
+
+Assignment authorization: admins may assign, reassign, or unassign open cases to an agent or admin. Agents may assign an unassigned case to themselves and unassign their own assignment, but cannot change another user’s assignment or choose a different target. Viewers cannot assign. Enforce these rules in the API handler as well as in the permission helper; UI permission checks are not the authority.
+
+For case-list filtering, support `assignee=unassigned` and `assignee=me`. Resolve `me` from the authenticated actor’s `x-user-id`; require a valid identity for that filter. Do not hard-code an agent ID.
+
+### Handler identity requirements
+
+| Handler | Identity requirement |
+|---|---|
+| `GET /api/cases` | No identity for ordinary filters; require a resolved identity for `assignee=me`. |
+| `GET /api/cases/:id` | No identity; preserve current read behavior. |
+| `POST /api/cases` | Require identity to attribute the `created` event. |
+| `PATCH /api/cases/:id` | Require identity for activity attribution, including status/priority changes. |
+| `PUT /api/cases/:id/assignee` | Require identity for authorization and event attribution. |
+| `POST /api/cases/:id/escalation` | Require identity for authorization and event attribution; accept validated legacy headers during migration. |
+| `DELETE /api/cases/:id/escalation` | Require identity for authorization and event attribution; accept validated legacy headers during migration. |
+| `GET /api/cases/:id/activity` | No identity; read-only activity access. |
+| `GET /api/users`, `GET /api/customers` | No identity. |
+| `POST /api/test/reset` | No identity; retain test utility behavior. |
 
 ### Activity events and history API
 
-Maintain activity in the MSW mock as API-owned data. The mock must append entries as it handles case creation, status/priority updates in `PATCH`, assignment, escalation, and de-escalation. Assignment event type depends on prior and next values: `assigned` for null-to-user, `unassigned` for user-to-null, and `reassigned` for user-to-different-user. Record `from`/`to` for status, priority, and assignment changes, and preserve the reason in escalation/de-escalation events. A single operation that changes multiple tracked fields must produce an event for each changed field. Ensure the case change and its activity entries are applied together in the mock handler.
+Maintain activity as API-owned in-memory state in the MSW mock. Append events while handling case creation, status/priority changes in `PATCH`, assignment, escalation, and de-escalation. A single successful operation that changes multiple tracked fields creates one event per changed field. Apply case state and activity entries together; failed operations must leave both unchanged. Escalation/de-escalation events retain their validated reason. No client-write activity endpoint is provided.
 
-Implement `GET /api/cases/:id/activity?limit=20&before=<id>` with the CR-031 response `{ "items": [...], "next_before": "<id>" | null }`. Order entries newest first. Use an exclusive cursor and stable tie-break ordering once confirmed; the exact cursor validation and tie policy are open questions. Do not expose a client-write activity endpoint.
+Implement:
 
-The API must define how it records `created` events for pre-seeded cases, which currently have no creator metadata. Also ensure every client operation that needs an actor supplies the agreed identity header.
+```http
+GET /api/cases/:id/activity?limit=20&before=<activity-id>
+```
+
+`limit` defaults to 20 and must be a positive integer no greater than 100. Invalid limits return `400 validation_failed` with a `limit` field error. Activity IDs are sequential strings such as `act-00000001`, unique within the current activity state. Reset may restart the sequence because it also clears all activity.
+
+Example response:
+
+```json
+{
+  "items": [
+    {
+      "id": "act-00000042",
+      "case_id": "case-001",
+      "actor_id": "u-1",
+      "type": "assigned",
+      "from": null,
+      "to": "u-2",
+      "created_at": "2026-12-17T10:13:00.000Z"
+    }
+  ],
+  "next_before": null
+}
+```
+
+This is an example only; actual event fields depend on the event type and follow the discriminated activity model above. Successful responses use HTTP 200. Unknown cases return `404 not_found`. A `before` cursor must identify an event belonging to the requested case; malformed, unknown, or other-case cursors return `400 validation_failed` with a `before` field error.
+
+Sort events newest first by `created_at`; order equal timestamps by activity ID descending. The `before` cursor references an event ID belonging to the requested case, and the cursor event itself is excluded from the next page. Set `next_before` to the ID of the oldest event in the current page only when older events remain; otherwise set it to `null`. Use stable ordering and exclusive cursor semantics so pagination does not produce duplicate or skipped events between pages.
+
+Seeded cases start with empty activity history. Do not invent historical events or actors. Record `created` only for cases created after this feature is enabled. Reset cases, activity, and the activity ID sequence together. All writes that produce events require the resolved actor identity described above.
 
 ### React Query hooks, keys, and cache behavior
 
-The provider in `src/main.tsx` is already available. Add focused hooks under `src/features/cases/hooks/` and establish predictable keys for case lists, case details, users, and per-case activity (for example, `['cases', filters]`, `['case', id]`, `['users']`, and `['case', id, 'activity']`). These are proposed conventions, not existing keys.
+**Deferred from Hour 2.** The provider in `src/main.tsx` is already available. Later work can add focused hooks under `src/features/cases/hooks/` and establish predictable keys for case lists, case details, users, and per-case activity (for example, `['cases', filters]`, `['case', id]`, `['users']`, and `['case', id, 'activity']`). These are proposed conventions, not existing keys.
 
-List/detail reads currently bypass the Query cache, so invalidating keys alone will not refresh those screens. Move affected reads to query hooks or explicitly refetch. After assignment, update or refetch the detail from the server response, invalidate the case-list queries (assignment and status may both change), and refresh activity. Use paged/infinite-query behavior for activity; avoid optimistic assignment because the server applies the permission rules and possible status transition.
+List/detail reads currently bypass the Query cache, so invalidating keys alone will not refresh those screens. In later work, move affected reads to query hooks or explicitly refetch. After assignment, update or refetch the detail from the server response, invalidate the case-list queries (assignment and status may both change), and refresh activity. Use paged/infinite-query behavior for activity; avoid optimistic assignment because the server applies the permission rules and possible status transition.
 
 ### List and detail UI
 
-In `src/features/cases/components/CaseList.tsx`, add an assignee column using user names rather than exposing IDs as the primary label; reuse `GET /api/users` unless a better existing shared user model is added. Add an accessible “Assigned to” filter with “Unassigned” and “Me,” preserve unrelated search parameters, and reset `page=1` when it changes. Extend `GET /api/cases` mock filtering to resolve “Me” using the actor ID.
+**Deferred from Hour 2.** In `src/features/cases/components/CaseList.tsx`, add an assignee column using user names rather than exposing IDs as the primary label; reuse `GET /api/users` unless a better existing shared user model is added. Add an accessible “Assigned to” filter with “Unassigned” and “Me,” preserve unrelated search parameters, and reset `page=1` when it changes. The backend query contract is `assignee=unassigned|me`, with “Me” resolved from the authenticated actor’s `x-user-id`.
 
-In `src/features/cases/components/CaseDetails.tsx`, always show the assignee to viewers and other roles. Let an agent assign an unassigned case to themselves and unassign only their own case. Let an admin assign to any agent/admin, reassign, or unassign. Hide all assignment controls for viewers and closed cases. Use a labelled control and an accessible live announcement for a successful change or failure.
+In later UI work, `src/features/cases/components/CaseDetails.tsx` should always show the assignee to viewers and other roles. Let an agent assign an unassigned case to themselves and unassign only their own case. Let an admin assign to any agent/admin, reassign, or unassign. Hide all assignment controls for viewers and closed cases. Use a labelled control and an accessible live announcement for a successful change or failure.
 
-Add a timeline section using `<ol>`/`<li>` or another semantic list structure, newest first. Render a user-friendly actor name and action summary; provide relative time plus an absolute timestamp available on hover and keyboard focus. Add “Show more” only when the activity response indicates another page. Formatting details should reflect the final event schema.
+Add the timeline in later UI work using `<ol>`/`<li>` or another semantic list structure, newest first. Render a user-friendly actor name and action summary; provide relative time plus an absolute timestamp available on hover and keyboard focus. Add “Show more” only when the activity response indicates another page. Formatting details should reflect the activity event schema.
 
 ### Automated testing
 
-- **Unit:** Extend `src/features/cases/model/permissions.test.ts` with actor role, ownership, assignment target, and case-state combinations. Add DTO/schema and mapping tests alongside `src/features/cases/model/case.test.ts` or the focused activity model.
-- **Integration:** Extend `src/features/cases/api/handlers.test.ts` for endpoint success and failure status codes, header/user validation, self-only agent rules, admin behavior, viewer-target validation, closed cases, auto-transition, event completeness/actor identity, pagination order/cursor, and reset isolation.
-- **Component:** Extend `CaseList.test.tsx` for assignee filtering and URL retention; extend `CaseDetails.test.tsx` for visible names, role controls, announcements, timeline semantics, time content, and “Show more.”
-- **E2E/accessibility:** Extend `tests/caseflow-workflows.spec.ts` for assignment and filter/timeline journeys and `tests/caseflow-a11y.spec.ts` for keyboard and semantic accessibility. Keep Cypress coverage aligned only if the project requires both E2E suites to cover new journeys.
+- **Hour 2 unit tests:** Extend `src/features/cases/model/permissions.test.ts` with actor role, ownership, target role, and case-state combinations. Add activity DTO/schema and mapping tests in `src/features/cases/model/activity.test.ts`.
+- **Hour 2 API integration tests:** Extend `src/features/cases/api/handlers.test.ts` for assignment success/failure, admin and agent rules, viewer/unknown targets, closed cases, auto-transition, actor validation and legacy-header compatibility, assignee filtering, activity event fields/attribution, pagination boundaries/order/cursor behavior, failed-operation atomicity, and reset isolation.
+- **Regression coverage:** Retain existing case CRUD and escalation tests; update escalation request helpers to cover both `x-user-id` and validated legacy headers. Verify missing/unknown IDs, partial legacy pairs, mismatched roles, and contradictory headers are rejected without state changes.
+- **Deferred:** Component tests, Playwright/Cypress E2E tests, and keyboard/accessibility tests are outside Hour 2. Add them with the corresponding UI work.
 
 ## 6. Risks, Assumptions and Open Questions
 
@@ -159,38 +247,38 @@ Add a timeline section using `<ol>`/`<li>` or another semantic list structure, n
 
 | Risk | Why it matters | Recommendation |
 |---|---|---|
-| `x-user-id` versus `x-mock-role`/`x-mock-user` | Existing escalation requests and tests use the old pair; new activity attribution and authorization need one consistent identity. | Confirm and migrate the mock and all actor-producing client calls together. Avoid accepting contradictory identities. |
-| Existing writes omit actor identity | Case creation and general `PATCH` currently send no actor headers, but create/status/priority events require an actor. | Add the agreed identity to those requests and define server behavior for missing/unknown IDs. |
-| Seeded cases have no creator | Their required `created` event cannot truthfully identify a creator from current data. | Decide whether to use a documented system actor, omit historical seed events, or add deterministic seed actor metadata. |
-| In-memory activity lifecycle | MSW activity disappears on reload and could leak between tests unless reset. | Define seed/reset behavior explicitly; clear activity in `POST /api/test/reset` and verify test isolation. |
+| Identity migration | Existing escalation requests use the legacy header pair while CR-031 uses `x-user-id`. | Keep strict legacy validation temporarily; reject partial or contradictory identities and test both paths. |
+| Existing writes omit actor identity | Case creation and general `PATCH` currently omit actor headers, but tracked activity requires an actor. | Require resolved identity for activity-producing writes; update callers when UI work is authorized. |
+| Actor-less existing callers | Current create and case-update UI requests do not send identity; requiring it before those callers are migrated will cause their writes to be rejected. | Treat identity propagation to existing write callers as a required follow-up before enabling the actor-required API behavior beyond backend tests; never attribute an actor-less request to a fallback user. |
+| In-memory activity lifecycle | MSW activity disappears on reload and could leak between tests unless reset. | Clear cases/activity state and restart the sequential event ID in `POST /api/test/reset`. |
 | Multiple changes per request | A `PATCH` may change status and priority together; assigning a new case also changes status. | Record one event per changed tracked field and apply the case update and entries together. |
-| Cache invalidation without cached reads | Current list/detail reads are not React Query queries. Invalidating keys alone has no effect. | Migrate the affected reads or use explicit refetching as part of the task. |
+| Cursor correctness | Equal timestamps and cursor handling can cause duplicate or skipped entries. | Sort by timestamp descending then event ID descending; use case-scoped exclusive cursors and test consecutive pages. |
+| Cache invalidation without cached reads | Current list/detail reads are not React Query queries. Invalidating keys alone has no effect. | Address in deferred React Query work, not Hour 2. |
 | Existing docs/tests are not fully synchronized | `docs/adr/0002-state-management.md` and `docs/test-strategy.md` describe earlier state/testing status than the current code. | Follow existing code and test files as the implementation baseline; update other docs only if separately authorized. |
 
-### Assumptions and unresolved decisions
+### Finalized decisions and remaining planning risk
 
 | Topic | Status |
 |---|---|
-| Acting viewer versus viewer target | **Open:** CR-031 says `400 validation_failed` for “a viewer or unknown user,” while role authorization separately implies a forbidden actor. **Recommendation:** viewer as the acting user gets `403 forbidden`; viewer/unknown target assignee gets `400 validation_failed`. Confirm before implementation. |
-| Error check order | **Open:** CR-031 specifies error categories but not precedence. **Recommendation:** follow existing escalation ordering where applicable: identity/authorization, case lookup, body/target validation, then closed-state conflict. Confirm whether a closed-case request with an invalid target should return 400 or 409. |
-| Actor header migration | **Open:** CR-031 specifies `x-user-id`; current escalation contract uses `x-mock-role` and `x-mock-user`. **Recommendation:** use the user ID as the source of truth and derive role from the seeded user. Confirm whether old headers should be removed immediately or temporarily supported. |
-| Available identity in UI | **Open:** The current role switcher maps each role to one fixed user; agents have two seeded identities. **Assumption for estimates only:** use a stable default user per role until a user selector is requested. |
-| Activity schema | **Open:** CR-031’s example shows generic nullable fields but does not define per-type `from`, `to`, or `reason` types. **Recommendation:** use a discriminated event union and represent status, priority, and user-ID changes explicitly. |
-| Seed creation activity | **Open:** Seed cases do not carry a creator. Decide whether to generate deterministic creation events with a system actor or only record creation for cases created after the feature is enabled. |
-| Cursor semantics | **Open:** Define whether `before` is exclusive, how equal timestamps are ordered, and behavior for an unknown cursor. **Recommendation:** use a unique activity ID as an exclusive cursor and sort by timestamp plus stable ID tie-break. |
-| Reset and persistence | **Assumption:** the mock is in-memory like the current cases store. Reset should clear/reseed activity alongside cases; persistence across a full page reload is not expected unless specifically required. |
-| Filter encoding | **Open:** CR-031 requires “Unassigned” and “Me” in the URL but gives no parameter name. **Proposal:** `assignee=unassigned|me`, with “Me” resolved from `x-user-id`. |
-| Day 15 time | **Risk/open:** estimated implementation is 12.5–18 hours, excluding the Hour 1 plan. Confirm available Day 15 hours and whether work may continue beyond that day; do not silently reduce coverage. |
+| Acting viewer versus viewer target | Final: a viewer actor receives `403 forbidden`; a viewer/unknown target receives `400 validation_failed`. |
+| Assignment error precedence | Final: resolve/authorize actor → look up case → validate request and target → check closed state → apply changes. Invalid target is `400` before closed-state validation; valid target on a closed case is `409`. |
+| Identity headers | Final: `x-user-id` is authoritative and role is derived from the seeded user. Temporarily accept legacy headers only when strictly validated; reject partial, unknown, mismatched, or contradictory identity. |
+| Default acting user | The existing role switcher continues to map each role to its current fixed default user ID; no user selector is part of Hour 2. |
+| Activity schema | Final: use a discriminated union with event-specific typed `from`, `to`, or `reason` fields as specified in Section 5. |
+| Seeded case history | Final: seeded cases begin with empty activity history; do not invent historical events or actors. |
+| Activity IDs and cursor semantics | Final: use sequential IDs such as `act-00000001`, unique within activity state. Cursor is a case-scoped event ID and exclusive; order by timestamp descending, then ID descending. |
+| Reset and persistence | Final for the MSW mock: reset cases and activity together and restart the sequence. Activity remains in-memory, consistent with current mock state. |
+| Assignee filter | Final: use `assignee=unassigned` and `assignee=me`; resolve `me` from the authenticated actor’s `x-user-id`. |
+| Day 15 capacity | Remaining scheduling risk: full CR-031 estimates cover 14–20 hours, while Hour 2 covers backend/domain tasks 1–3 only. Confirm available time separately; do not reduce required backend test coverage silently. |
 
 ## 7. Implementation Sequence
 
-1. **Resolve contract blockers:** agree on identity header behavior, assignment error semantics, filter parameter, activity event fields, seeded creation actor, cursor rules, and Day 15 capacity. These decisions affect the API and test fixtures.
-2. **Add domain and permission rules:** create activity types/schemas and assignment permission tests; extend app identity context. This is the foundation for API checks and UI visibility.
-3. **Implement assignment API:** add target validation, authorization, closed-case rejection, and automatic `new` to `in_progress`; verify the status/response and error cases through handler tests.
-4. **Implement activity recording and pagination:** instrument create, update, assignment, escalation, and de-escalation handlers; implement the read endpoint and reset behavior; verify event types, actor attribution, ordering, and cursor pages.
-5. **Integrate React Query:** add keys/hooks and connect list/detail/activity reads and mutation refresh behavior. This depends on stable API contracts and must account for the current uncached reads.
-6. **Build the list and details UX:** add assignee names/filter and URL behavior, then assignment controls and activity timeline. This depends on identity, API, and query work; viewer/closed-case restrictions must match server rules.
-7. **Complete automated coverage:** add unit, API integration, component, and Playwright coverage as each slice lands; finish keyboard/accessibility assertions for assignment and timeline.
-8. **Final validation:** run the focused Vitest tests, relevant Playwright checks, then project typecheck/build and lint. Resolve regressions before treating CR-031 as complete.
+1. **Add domain and permission rules:** define the activity event union/schema/mapper and assignment authorization rules; add focused unit tests. Depends on no other implementation work.
+2. **Add shared identity resolution:** resolve `x-user-id` from seeded users and derive role; preserve strictly validated legacy-header support and reject contradictions. Update handler tests for missing, unknown, partial, mismatched, and contradictory identities.
+3. **Implement and test assignment/list API behavior:** add `PUT /api/cases/:id/assignee`, apply the finalized error precedence and role/ownership/target/state rules, implement the `new` → `in_progress` transition, and add `assignee=unassigned|me` filtering.
+4. **Record activity in successful write handlers:** instrument create, case patch, assignment, escalation, and de-escalation. Require actor identity, record one event per tracked change, and ensure failures do not mutate cases or activity.
+5. **Implement and test activity paging/reset:** add `GET /api/cases/:id/activity`, sequential activity IDs, stable timestamp/ID ordering, exclusive case-scoped cursors, invalid-cursor errors, and reset isolation. Test adjacent pages for no duplicates or skipped events.
+6. **Complete Hour 2 verification:** run focused model/API tests, then typecheck and relevant lint checks. No UI, React Query, E2E, or accessibility implementation is included in Hour 2.
+7. **Deferred follow-up:** after Hour 2 authorization, implement React Query integration, list/detail UI, component tests, E2E flows, and accessibility coverage against the established backend contracts.
 
-The critical dependency chain is **identity/domain → API authorization and event contract → cache hooks → UI**, with tests added throughout and full validation after all implementation work.
+The Hour 2 dependency chain is **domain/identity → API authorization and event capture → activity paging/reset → backend verification**. React Query and all UI-related work follow later.

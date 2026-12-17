@@ -33,6 +33,14 @@ function escalation(method: 'POST' | 'DELETE', id: string, { role = 'admin', use
 const escalate = (id: string, options?: Options) => escalation('POST', id, options)
 const deescalate = (id: string, options?: Options) => escalation('DELETE', id, options)
 
+function assign(id: string, assigneeId: unknown, headers: Record<string, string> = { 'x-user-id': 'u-1' }) {
+  return call(`/cases/${id}/assignee`, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({ assignee_id: assigneeId }),
+  })
+}
+
 const VALID = 'Customer is blocked by this'
 const SHORT = 'too short'
 
@@ -45,10 +53,174 @@ const plainNewCase = () => findCase('status=new', false)
 const closedCase = () => findCase('status=closed', false)
 const escalatedCase = async () => (await call('/cases?escalated=true&page_size=1')).body.items[0] as Json
 
+async function findSeedCase(predicate: (item: Json) => boolean): Promise<Json> {
+  const first = (await call('/cases?sort=reference&page_size=100&page=1')).body
+  const pages = Math.ceil(first.total / 100)
+  for (let page = 1; page <= pages; page++) {
+    const items = page === 1 ? first.items : (await call(`/cases?sort=reference&page_size=100&page=${page}`)).body.items
+    const found = items.find(predicate)
+    if (found) return found
+  }
+  throw new Error('No matching seeded case found')
+}
+
 beforeAll(() => server.listen())
 afterAll(() => server.close())
 beforeEach(async () => {
   await call('/test/reset', { method: 'POST' })
+})
+
+describe('PUT /api/cases/:id/assignee', () => {
+  it('lets admins assign, reassign, and unassign, returning the complete updated case', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed')
+
+    const assigned = await assign(original.id, 'u-2')
+    expect(assigned.status).toBe(200)
+    expect(assigned.body).toMatchObject({
+      ...original,
+      assignee_id: 'u-2',
+      status: original.status === 'new' ? 'in_progress' : original.status,
+      updated_at: expect.any(String),
+    })
+    expect(Object.keys(assigned.body).sort()).toEqual(Object.keys(original).sort())
+
+    const assignedToAdmin = await assign(original.id, 'u-1')
+    expect(assignedToAdmin.status).toBe(200)
+    expect(assignedToAdmin.body.assignee_id).toBe('u-1')
+
+    const reassigned = await assign(original.id, 'u-3')
+    expect(reassigned.status).toBe(200)
+    expect(reassigned.body.assignee_id).toBe('u-3')
+
+    const unassigned = await assign(original.id, null)
+    expect(unassigned.status).toBe(200)
+    expect(unassigned.body.assignee_id).toBeNull()
+  })
+
+  it('lets an agent self-assign an unassigned case and unassign their own case', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed' && item.assignee_id === null)
+    const agentHeaders = { 'x-user-id': 'u-2' }
+
+    const assigned = await assign(original.id, 'u-2', agentHeaders)
+    expect(assigned.status).toBe(200)
+    expect(assigned.body.assignee_id).toBe('u-2')
+    if (original.status === 'new') expect(assigned.body.status).toBe('in_progress')
+
+    const unassigned = await assign(original.id, null, agentHeaders)
+    expect(unassigned.status).toBe(200)
+    expect(unassigned.body.assignee_id).toBeNull()
+  })
+
+  it('denies an agent changes to another user’s assignment without changing the case', async () => {
+    const original = await findSeedCase(
+      (item) => item.status !== 'closed' && item.assignee_id !== null && item.assignee_id !== 'u-2',
+    )
+
+    const result = await assign(original.id, 'u-2', { 'x-user-id': 'u-2' })
+    expect(result.status).toBe(403)
+    expect(result.body.error.code).toBe('forbidden')
+    expect(await call(`/cases/${original.id}`)).toMatchObject({ status: 200, body: original })
+  })
+
+  it('denies an agent assigning an unassigned case to another user', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed' && item.assignee_id === null)
+
+    const result = await assign(original.id, 'u-3', { 'x-user-id': 'u-2' })
+    expect(result.status).toBe(403)
+    expect(result.body.error.code).toBe('forbidden')
+    expect(await call(`/cases/${original.id}`)).toMatchObject({ status: 200, body: original })
+  })
+
+  it('denies viewers and unknown actors', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed')
+    const viewer = await assign(original.id, 'u-2', { 'x-user-id': 'u-4' })
+    expect(viewer.status).toBe(403)
+    expect(viewer.body.error.code).toBe('forbidden')
+
+    const unknown = await assign(original.id, 'u-2', { 'x-user-id': 'u-99' })
+    expect(unknown.status).toBe(403)
+    expect(unknown.body.error.code).toBe('forbidden')
+
+    const missing = await assign(original.id, 'u-2', {})
+    expect(missing.status).toBe(403)
+    expect(missing.body.error.code).toBe('forbidden')
+  })
+
+  it('accepts a strictly validated legacy identity and rejects partial or contradictory headers', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed')
+
+    expect((await assign(original.id, null, { 'x-mock-user': 'u-1', 'x-mock-role': 'admin' })).status).toBe(200)
+    expect((await assign(original.id, null, { 'x-mock-user': 'u-1' })).status).toBe(403)
+    expect((await assign(original.id, null, { 'x-mock-user': 'u-2', 'x-mock-role': 'admin' })).status).toBe(403)
+    expect(
+      (
+        await assign(original.id, null, {
+          'x-user-id': 'u-1',
+          'x-mock-user': 'u-2',
+          'x-mock-role': 'agent',
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await assign(original.id, null, {
+          'x-user-id': 'u-1',
+          'x-mock-user': 'u-1',
+          'x-mock-role': 'agent',
+        })
+      ).status,
+    ).toBe(403)
+  })
+
+  it('validates request shape and rejects viewer or unknown targets', async () => {
+    const original = await findSeedCase((item) => item.status !== 'closed')
+
+    for (const body of [undefined, 'not-an-object', { assignee_id: 2 }, { assignee_id: 'u-4' }, { assignee_id: 'u-99' }]) {
+      const result = await call(`/cases/${original.id}/assignee`, {
+        method: 'PUT',
+        headers: { 'x-user-id': 'u-1' },
+        body: JSON.stringify(body),
+      })
+      expect(result.status).toBe(400)
+      expect(result.body.error.code).toBe('validation_failed')
+    }
+
+    const extraField = await call(`/cases/${original.id}/assignee`, {
+      method: 'PUT',
+      headers: { 'x-user-id': 'u-1' },
+      body: JSON.stringify({ assignee_id: 'u-2', unexpected: true }),
+    })
+    expect(extraField.status).toBe(400)
+    expect(await call(`/cases/${original.id}`)).toMatchObject({ status: 200, body: original })
+  })
+
+  it('applies the finalized error precedence for missing cases and closed cases', async () => {
+    const noIdentity = await assign('no-such-case', 'u-2', {})
+    expect(noIdentity.status).toBe(403)
+
+    const missingCase = await assign('no-such-case', 'u-2')
+    expect(missingCase.status).toBe(404)
+    expect(missingCase.body.error.code).toBe('not_found')
+
+    const closed = await closedCase()
+    const invalidTarget = await assign(closed.id, 'u-99')
+    expect(invalidTarget.status).toBe(400)
+    expect(invalidTarget.body.error.code).toBe('validation_failed')
+
+    const closedAssignment = await assign(closed.id, 'u-2')
+    expect(closedAssignment.status).toBe(409)
+    expect(closedAssignment.body.error.code).toBe('invalid_state')
+    expect(await call(`/cases/${closed.id}`)).toMatchObject({ status: 200, body: closed })
+  })
+
+  it('moves a new case to in_progress when assigned', async () => {
+    const original = await plainNewCase()
+    const result = await assign(original.id, 'u-2')
+
+    expect(result.status).toBe(200)
+    expect(result.body.status).toBe('in_progress')
+    expect(result.body.assignee_id).toBe('u-2')
+  })
 })
 
 describe('POST /api/cases/:id/escalation', () => {
@@ -230,5 +402,43 @@ describe('GET /api/cases escalation behaviour', () => {
     const { body } = await call('/cases?sort=reference&page_size=30')
     const refs = body.items.map((c: Json) => c.reference as string)
     expect(refs).toEqual([...refs].sort())
+  })
+})
+
+describe('GET /api/cases assignee filtering', () => {
+  it('filters unassigned cases without requiring identity', async () => {
+    const result = await call('/cases?assignee=unassigned&page_size=100')
+
+    expect(result.status).toBe(200)
+    expect(result.body.total).toBeGreaterThan(0)
+    expect(result.body.items.every((item: Json) => item.assignee_id === null)).toBe(true)
+  })
+
+  it('resolves me from x-user-id and from a validated legacy identity', async () => {
+    const identities: Record<string, string>[] = [
+      { 'x-user-id': 'u-2' },
+      { 'x-mock-user': 'u-2', 'x-mock-role': 'agent' },
+    ]
+    for (const headers of identities) {
+      const result = await call('/cases?assignee=me&page_size=100', { headers })
+      expect(result.status).toBe(200)
+      expect(result.body.total).toBeGreaterThan(0)
+      expect(result.body.items.every((item: Json) => item.assignee_id === 'u-2')).toBe(true)
+    }
+  })
+
+  it('requires valid identity for me and rejects invalid filter values', async () => {
+    const missingIdentity = await call('/cases?assignee=me')
+    expect(missingIdentity.status).toBe(403)
+    expect(missingIdentity.body.error.code).toBe('forbidden')
+
+    const unknownIdentity = await call('/cases?assignee=me', { headers: { 'x-user-id': 'u-99' } })
+    expect(unknownIdentity.status).toBe(403)
+    expect(unknownIdentity.body.error.code).toBe('forbidden')
+
+    const invalidFilter = await call('/cases?assignee=someone-else')
+    expect(invalidFilter.status).toBe(400)
+    expect(invalidFilter.body.error.code).toBe('validation_failed')
+    expect(invalidFilter.body.error.fields.assignee).toBeTruthy()
   })
 })

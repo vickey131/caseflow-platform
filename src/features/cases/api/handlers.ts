@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
 import { z } from 'zod'
 import { caseDtoSchema, escalationReasonSchema, TRANSITIONS, type CaseDto } from '../model/case'
+import { canChangeAssignment } from '../model/permissions'
 
 const SEED = 20260920
 const BASE_TIME = Date.parse('2026-11-20T12:00:00Z')
@@ -11,7 +12,7 @@ const users = [
   { id: 'u-2', name: 'Marcus Lee', role: 'agent' },
   { id: 'u-3', name: 'Sofia Romero', role: 'agent' },
   { id: 'u-4', name: 'Tom Becker', role: 'viewer' },
-]
+] as const
 
 const customers = [
   ['Northwind Health', 'northwind'],
@@ -105,12 +106,27 @@ async function inject(request: Request) {
   return undefined
 }
 
-// Mock-only stand-in for authentication: identity comes from the client-asserted
-// x-mock-role and x-mock-user headers. The user must exist and hold that role.
+// Mock-only identity resolution. x-user-id is authoritative; legacy headers are
+// accepted only as a complete, validated pair during migration.
 function identityOf(request: Request) {
-  const role = request.headers.get('x-mock-role')
-  const user = users.find((u) => u.id === request.headers.get('x-mock-user'))
-  return user && user.role === role ? { id: user.id, role: user.role } : undefined
+  const userId = request.headers.get('x-user-id')
+  const legacyRole = request.headers.get('x-mock-role')
+  const legacyUserId = request.headers.get('x-mock-user')
+  const hasLegacyHeaders = legacyRole !== null || legacyUserId !== null
+
+  if (hasLegacyHeaders && (legacyRole === null || legacyUserId === null)) return undefined
+
+  const user = userId === null ? undefined : users.find((candidate) => candidate.id === userId)
+  if (userId !== null && !user) return undefined
+
+  if (hasLegacyHeaders) {
+    const legacyUser = users.find((candidate) => candidate.id === legacyUserId)
+    if (!legacyUser || legacyUser.role !== legacyRole) return undefined
+    if (user && (legacyUser.id !== user.id || legacyRole !== user.role)) return undefined
+    return legacyUser
+  }
+
+  return user
 }
 
 const forbidden = (message: string) => errorResponse(403, 'forbidden', message)
@@ -143,6 +159,11 @@ const patchSchema = z
     due_at: shape.due_at,
   })
   .partial()
+const assignmentSchema = z
+  .object({
+    assignee_id: shape.assignee_id,
+  })
+  .strict()
 
 async function readJson(request: Request): Promise<unknown> {
   try {
@@ -170,6 +191,14 @@ export const handlers = [
     const list = (key: string) => params.get(key)?.split(',').filter(Boolean)
     const statuses = list('status')
     const priorities = list('priority')
+    const assignee = params.get('assignee')
+    if (assignee !== null && assignee !== 'unassigned' && assignee !== 'me') {
+      return errorResponse(400, 'validation_failed', 'Invalid query parameters', {
+        assignee: 'Assignee must be unassigned or me',
+      })
+    }
+    const identity = assignee === 'me' ? identityOf(request) : undefined
+    if (assignee === 'me' && !identity) return forbidden('Missing or invalid identity')
     const q = params.get('q')?.trim().toLowerCase()
     const escalatedOnly = params.get('escalated') === 'true'
     const dir = sort.startsWith('-') ? -1 : 1
@@ -178,6 +207,12 @@ export const handlers = [
     const sorted = cases
       .filter((c) => !statuses || statuses.includes(c.status))
       .filter((c) => !priorities || priorities.includes(c.priority))
+      .filter(
+        (c) =>
+          assignee === null ||
+          (assignee === 'unassigned' && c.assignee_id === null) ||
+          (assignee === 'me' && c.assignee_id === identity?.id),
+      )
       .filter((c) => !escalatedOnly || c.escalation !== null)
       .filter(
         (c) =>
@@ -211,6 +246,51 @@ export const handlers = [
     if (failed) return failed
     const found = cases.find((c) => c.id === params.id)
     return found ? HttpResponse.json(found) : errorResponse(404, 'not_found', 'Case not found')
+  }),
+
+  http.put('/api/cases/:id/assignee', async ({ request, params }) => {
+    const failed = await inject(request)
+    if (failed) return failed
+    const identity = identityOf(request)
+    if (!identity) return forbidden('Missing or invalid identity')
+    if (identity.role === 'viewer') return forbidden('Viewers cannot assign cases')
+
+    const index = cases.findIndex((c) => c.id === params.id)
+    if (index === -1) return errorResponse(404, 'not_found', 'Case not found')
+
+    const parsed = assignmentSchema.safeParse(await readJson(request))
+    if (!parsed.success) return validationError(parsed.error)
+    const targetId = parsed.data.assignee_id
+    const target = targetId === null ? null : users.find((candidate) => candidate.id === targetId)
+    if (targetId !== null && (!target || target.role === 'viewer')) {
+      return errorResponse(400, 'validation_failed', 'Validation failed', {
+        assignee_id: 'Assignee must be an agent or admin',
+      })
+    }
+
+    const current = cases[index]
+    if (current.status === 'closed') return errorResponse(409, 'invalid_state', 'Closed cases cannot be assigned')
+    if (
+      !canChangeAssignment(
+        { id: identity.id, role: identity.role },
+        { status: current.status, assigneeId: current.assignee_id },
+        target ? { id: target.id, role: target.role } : null,
+      )
+    ) {
+      return forbidden('You cannot change this case assignment')
+    }
+
+    const status = current.status === 'new' && targetId !== null ? 'in_progress' : current.status
+    if (current.assignee_id === targetId && current.status === status) return HttpResponse.json(current)
+
+    const updated: CaseDto = {
+      ...current,
+      assignee_id: targetId,
+      status,
+      updated_at: new Date().toISOString(),
+    }
+    cases[index] = updated
+    return HttpResponse.json(updated)
   }),
 
   http.post('/api/cases', async ({ request }) => {

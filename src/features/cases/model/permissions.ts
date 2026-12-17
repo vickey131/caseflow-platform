@@ -14,9 +14,26 @@ export type Action =
 
 type Status = Case['status']
 
+export type AssignmentActor = { id: string; role: Role }
+export type AssignmentTarget = Pick<AssignmentActor, 'id' | 'role'>
+
 const isClose = (to: Status) => to === 'closed'
 const isReopen = (from: Status, to: Status) =>
   (from === 'resolved' || from === 'closed') && to === 'in_progress'
+
+// Whether the actor may change this case's assignee to the requested target.
+export function canChangeAssignment(
+  actor: AssignmentActor,
+  caseItem: Pick<Case, 'status' | 'assigneeId'>,
+  target: AssignmentTarget | null,
+): boolean {
+  if (actor.role === 'viewer' || caseItem.status === 'closed') return false
+  if (target && target.role !== 'agent' && target.role !== 'admin') return false
+  if (actor.role === 'admin') return true
+
+  if (caseItem.assigneeId === null) return target?.id === actor.id
+  return caseItem.assigneeId === actor.id && target === null
+}
 
 // UI visibility only; the backend remains the real authority.
 export function can(

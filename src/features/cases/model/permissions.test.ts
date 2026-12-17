@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TRANSITIONS, type CaseDto } from './case'
-import { can, canTransition, type Role } from './permissions'
+import { can, canChangeAssignment, canTransition, type AssignmentActor, type Role } from './permissions'
 
 type Status = CaseDto['status']
 const statuses = Object.keys(TRANSITIONS) as Status[]
@@ -102,5 +102,62 @@ describe('canTransition', () => {
     expect(canTransition(user('admin'), 'closed', 'in_progress')).toBe(true)
     expect(canTransition(user('admin'), 'new', 'closed')).toBe(false)
     expect(canTransition(user('viewer'), 'new', 'in_progress')).toBe(false)
+  })
+})
+
+describe('canChangeAssignment', () => {
+  const openCase = (assigneeId: string | null = null) => ({ status: 'in_progress' as const, assigneeId })
+  const closedCase = (assigneeId: string | null = null) => ({ status: 'closed' as const, assigneeId })
+  const actor = (id: string, role: Role): AssignmentActor => ({ id, role })
+  const target = (id: string, role: Role) => ({ id, role })
+
+  it('lets admins assign, reassign, and unassign open cases', () => {
+    const admin = actor('u-1', 'admin')
+
+    expect(canChangeAssignment(admin, openCase(), target('u-2', 'agent'))).toBe(true)
+    expect(canChangeAssignment(admin, openCase('u-2'), target('u-3', 'agent'))).toBe(true)
+    expect(canChangeAssignment(admin, openCase('u-2'), null)).toBe(true)
+    expect(canChangeAssignment(admin, openCase(), target('u-1', 'admin'))).toBe(true)
+  })
+
+  it('lets agents self-assign unassigned cases and unassign their own cases', () => {
+    const agent = actor('u-2', 'agent')
+
+    expect(canChangeAssignment(agent, openCase(), target('u-2', 'agent'))).toBe(true)
+    expect(canChangeAssignment(agent, openCase('u-2'), null)).toBe(true)
+  })
+
+  it('denies agents attempts to change another user’s assignment', () => {
+    const agent = actor('u-2', 'agent')
+
+    expect(canChangeAssignment(agent, openCase('u-3'), target('u-2', 'agent'))).toBe(false)
+    expect(canChangeAssignment(agent, openCase('u-3'), null)).toBe(false)
+    expect(canChangeAssignment(agent, openCase('u-3'), target('u-1', 'admin'))).toBe(false)
+  })
+
+  it('denies agents attempts to assign an unassigned case to another user', () => {
+    expect(canChangeAssignment(actor('u-2', 'agent'), openCase(), target('u-3', 'agent'))).toBe(false)
+    expect(canChangeAssignment(actor('u-2', 'agent'), openCase(), target('u-1', 'admin'))).toBe(false)
+  })
+
+  it('denies viewers all assignment operations', () => {
+    const viewer = actor('u-4', 'viewer')
+
+    expect(canChangeAssignment(viewer, openCase(), target('u-2', 'agent'))).toBe(false)
+    expect(canChangeAssignment(viewer, openCase('u-4'), null)).toBe(false)
+    expect(canChangeAssignment(viewer, openCase('u-2'), target('u-3', 'agent'))).toBe(false)
+  })
+
+  it('rejects viewer targets for agents and admins', () => {
+    expect(canChangeAssignment(actor('u-1', 'admin'), openCase(), target('u-4', 'viewer'))).toBe(false)
+    expect(canChangeAssignment(actor('u-2', 'agent'), openCase(), target('u-4', 'viewer'))).toBe(false)
+  })
+
+  it('denies assignment, reassignment, and unassignment on closed cases', () => {
+    for (const actorValue of [actor('u-1', 'admin'), actor('u-2', 'agent')]) {
+      expect(canChangeAssignment(actorValue, closedCase(), target('u-2', 'agent'))).toBe(false)
+      expect(canChangeAssignment(actorValue, closedCase('u-3'), target('u-1', 'admin'))).toBe(false)
+      expect(canChangeAssignment(actorValue, closedCase(actorValue.id), null)).toBe(false)
+    }
   })
 })

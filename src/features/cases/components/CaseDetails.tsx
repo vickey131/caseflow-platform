@@ -280,12 +280,12 @@ function CaseDetails() {
             onChange={(e) => setReason(e.target.value)}
           />
           {can({ role }, 'escalate', item) && (
-            <Button onClick={() => submitEscalation('escalate')} disabled={saving}>
+            <Button className="case-details__action-button" onClick={() => submitEscalation('escalate')} disabled={saving}>
               Escalate
             </Button>
           )}
           {can({ role }, 'deescalate', item) && (
-            <Button onClick={() => submitEscalation('deescalate')} disabled={saving}>
+            <Button className="case-details__action-button" onClick={() => submitEscalation('deescalate')} disabled={saving}>
               De-escalate
             </Button>
           )}
